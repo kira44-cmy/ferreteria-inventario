@@ -1,0 +1,14 @@
+﻿# Python / FastAPI
+__pycache__/
+*.py[cod]
+*.class
+*.egg-info/
+.pytest_cache/
+.env
+.venv/
+venv/
+
+# Editores / Sistema
+.vscode/
+.DS_Store
+Thumbs.db
