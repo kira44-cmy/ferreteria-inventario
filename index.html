@@ -3,172 +3,250 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Ferretería — Control de Inventario</title>
+  <title>FERRE-POS — Control de Inventario y Bodega</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <header class="topbar">
-    <div class="topbar-inner">
-      <div class="brand">
-        <div class="brand-badge">FERRE-POS</div>
-        <div>
+  <header class="site-header">
+    <div class="container header-inner">
+      <div class="brand-block">
+        <span class="brand-tag">FERRE-POS</span>
+        <div class="brand-titles">
           <h1>Control de Inventario</h1>
-          <span>Gestión de existencias, kardex y reposición</span>
+          <p>Gestión de existencias, kardex y reposición ferretera</p>
         </div>
       </div>
-      <div class="api-pill">
-        <span class="status-dot" id="api-dot"></span>
-        <span id="api-status-text">Verificando API...</span>
+
+      <div id="api-status" class="api-badge" title="Estado de conexión con FastAPI">
+        <span id="api-dot" class="api-dot offline"></span>
+        <span id="api-status-text">Conectando...</span>
       </div>
     </div>
   </header>
 
-  <main class="container">
-    <div id="feedback"></div>
+  <section class="hero-strip">
+    <div class="container hero-inner">
+      <div class="hero-copy">
+        <span class="hero-kicker">OPERACIÓN DE BODEGA &amp; MOSTRADOR</span>
+        <h2>Inventario preciso para <span class="highlight-orange">herramientas y obra</span></h2>
+        <p>
+          Consulta stock en tiempo real, registra entradas o salidas de almacén, crea nuevas
+          referencias por SKU y detecta quiebres antes de perder una venta.
+        </p>
+      </div>
 
-    <!-- Indicadores rápidos -->
-    <section class="kpi-grid">
-      <div class="kpi-card">
-        <div class="kpi-label">Referencias Activas</div>
-        <div class="kpi-value" id="kpi-refs">0</div>
+      <div class="hero-actions-summary">
+        <div class="summary-pill">
+          <strong>Backend</strong>
+          <span>FastAPI + MySQL</span>
+        </div>
+        <div class="summary-pill">
+          <strong>Kardex</strong>
+          <span>Entradas / Salidas</span>
+        </div>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Unidades en Bodega</div>
-        <div class="kpi-value" id="kpi-units">0</div>
+    </div>
+  </section>
+
+  <main class="container main-content">
+    <!-- Barra de KPIs estilo métrica destacada -->
+    <section class="kpi-strip" aria-label="Indicadores de inventario">
+      <article id="kpi-refs-card" class="kpi-card">
+        <span class="kpi-icon kpi-icon-navy">SKU</span>
+        <div>
+          <span class="kpi-label">Referencias Activas</span>
+          <strong id="kpi-refs" class="kpi-value">0</strong>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-icon kpi-icon-navy">UND</span>
+        <div>
+          <span class="kpi-label">Unidades en Bodega</span>
+          <strong id="kpi-units" class="kpi-value">0</strong>
+        </div>
+      </article>
+
+      <article class="kpi-card">
+        <span class="kpi-icon kpi-icon-orange">$</span>
+        <div>
+          <span class="kpi-label">Valorización Total</span>
+          <strong id="kpi-value" class="kpi-value">$0.00</strong>
+        </div>
+      </article>
+
+      <article id="kpi-low-card" class="kpi-card kpi-card-alert">
+        <span class="kpi-icon kpi-icon-alert">!</span>
+        <div>
+          <span class="kpi-label">Alertas Stock Bajo</span>
+          <strong id="kpi-low" class="kpi-value">0</strong>
+        </div>
+      </article>
+    </section>
+
+    <div id="feedback" role="status" aria-live="polite"></div>
+
+    <!-- Panel de Edición de Producto (oculto hasta hacer clic en Editar) -->
+    <section id="edit-card" class="panel-card edit-panel" style="display: none;">
+      <div class="panel-head">
+        <span class="panel-accent"></span>
+        <h2>Editar Producto #<span id="edit-id-label"></span></h2>
       </div>
-      <div class="kpi-card">
-        <div class="kpi-label">Valorización Total</div>
-        <div class="kpi-value" id="kpi-value">$0.00</div>
-      </div>
-      <div class="kpi-card" id="kpi-low-card">
-        <div class="kpi-label">Alertas Stock Bajo</div>
-        <div class="kpi-value" id="kpi-low">0</div>
-      </div>
+
+      <form id="edit-product-form" class="form-stack">
+        <input id="edit-id" type="hidden" />
+
+        <div class="form-row-3">
+          <div class="field">
+            <label for="edit-sku">Código SKU</label>
+            <input id="edit-sku" type="text" required />
+          </div>
+
+          <div class="field">
+            <label for="edit-name">Nombre</label>
+            <input id="edit-name" type="text" required />
+          </div>
+
+          <div class="field">
+            <label for="edit-cat">ID Categoría</label>
+            <input id="edit-cat" type="number" min="1" required />
+          </div>
+        </div>
+
+        <div class="form-row-3">
+          <div class="field">
+            <label for="edit-price">Precio Unitario ($)</label>
+            <input id="edit-price" type="number" step="0.01" min="0" required />
+          </div>
+
+          <div class="field">
+            <label for="edit-reorder">Punto de Reorden</label>
+            <input id="edit-reorder" type="number" min="0" required />
+          </div>
+        </div>
+
+        <div class="form-actions">
+          <button id="btn-cancel-edit" type="button" class="btn btn-outline">Cancelar</button>
+          <button type="submit" class="btn btn-orange">Guardar Cambios</button>
+        </div>
+      </form>
     </section>
 
     <!-- Formularios operativos -->
-    <section class="grid-2">
-      <div class="card">
-        <div class="card-header">
+    <section class="forms-grid">
+      <div class="panel-card">
+        <div class="panel-head">
+          <span class="panel-accent"></span>
           <h2>Registrar Movimiento de Stock</h2>
         </div>
-        <form id="movement-form">
-          <div class="form-grid">
+
+        <form id="movement-form" class="form-stack">
+          <div class="form-row-3">
             <div class="field">
               <label for="mov-product-id">ID Producto</label>
-              <input type="number" id="mov-product-id" placeholder="Ej. 2" min="1" required />
+              <input id="mov-product-id" type="number" min="1" placeholder="Ej. 1" required />
             </div>
+
             <div class="field">
               <label for="mov-type">Tipo de Operación</label>
               <select id="mov-type">
                 <option value="IN">IN — Entrada</option>
                 <option value="OUT">OUT — Salida</option>
-                <option value="ADJUSTMENT">ADJUSTMENT — Ajuste</option>
+                <option value="ADJUST">ADJUST — Ajuste</option>
               </select>
             </div>
+
             <div class="field">
               <label for="mov-qty">Cantidad</label>
-              <input type="number" id="mov-qty" placeholder="Ej. 10" min="1" required />
-            </div>
-            <div class="field span-2">
-              <label for="mov-notes">Notas / Referencia</label>
-              <input type="text" id="mov-notes" placeholder="Factura compra, venta mostrador, conteo..." />
+              <input id="mov-qty" type="number" min="1" placeholder="Ej. 10" required />
             </div>
           </div>
+
+          <div class="field">
+            <label for="mov-notes">Notas / Referencia</label>
+            <input
+              id="mov-notes"
+              type="text"
+              placeholder="Factura compra, venta mostrador, conteo físico..."
+            />
+          </div>
+
           <div class="form-actions">
-            <button type="submit" class="btn-accent">Aplicar Movimiento</button>
+            <button type="submit" class="btn btn-orange">Aplicar Movimiento</button>
           </div>
         </form>
       </div>
 
-      <div class="card">
-        <div class="card-header">
+      <div class="panel-card">
+        <div class="panel-head">
+          <span class="panel-accent"></span>
           <h2>Nuevo Producto</h2>
         </div>
-        <form id="product-form">
-          <div class="form-grid">
+
+        <form id="product-form" class="form-stack">
+          <div class="form-row-3">
             <div class="field">
               <label for="prod-sku">Código SKU</label>
-              <input type="text" id="prod-sku" placeholder="Ej. HER-015" required />
+              <input id="prod-sku" type="text" placeholder="Ej. HER-015" required />
             </div>
-            <div class="field span-2">
+
+            <div class="field">
               <label for="prod-name">Nombre del Producto</label>
-              <input type="text" id="prod-name" placeholder="Ej. Martillo de uña 16 oz" required />
+              <input id="prod-name" type="text" placeholder="Ej. Martillo de uña 16 oz" required />
             </div>
+
             <div class="field">
               <label for="prod-cat">ID Categoría</label>
-              <input type="number" id="prod-cat" placeholder="1 - 4" min="1" required />
-            </div>
-            <div class="field">
-              <label for="prod-price">Precio Unitario ($)</label>
-              <input type="number" id="prod-price" placeholder="0.00" step="0.01" min="0" required />
-            </div>
-            <div class="field">
-              <label for="prod-stock">Stock Inicial</label>
-              <input type="number" id="prod-stock" min="0" value="0" required />
-            </div>
-            <div class="field">
-              <label for="prod-reorder">Punto de Reorden</label>
-              <input type="number" id="prod-reorder" min="0" value="5" required />
+              <input id="prod-cat" type="number" min="1" placeholder="1 - 4" required />
             </div>
           </div>
+
+          <div class="form-row-3">
+            <div class="field">
+              <label for="prod-price">Precio Unitario ($)</label>
+              <input id="prod-price" type="number" step="0.01" min="0" placeholder="0.00" required />
+            </div>
+
+            <div class="field">
+              <label for="prod-stock">Stock Inicial</label>
+              <input id="prod-stock" type="number" min="0" value="0" required />
+            </div>
+
+            <div class="field">
+              <label for="prod-reorder">Punto de Reorden</label>
+              <input id="prod-reorder" type="number" min="0" value="5" required />
+            </div>
+          </div>
+
           <div class="form-actions">
-            <button type="submit" class="btn-primary">Crear Producto</button>
+            <button type="submit" class="btn btn-navy">Crear Producto</button>
           </div>
         </form>
       </div>
     </section>
 
-    <!-- Edición contextual -->
-    <section class="card edit-highlight" id="edit-card" style="display: none;">
-      <div class="card-header">
-        <h2>Editar Producto #<span id="edit-id-label"></span></h2>
-      </div>
-      <form id="edit-product-form">
-        <input type="hidden" id="edit-id" />
-        <div class="form-grid">
-          <div class="field">
-            <label for="edit-sku">Código SKU</label>
-            <input type="text" id="edit-sku" required />
-          </div>
-          <div class="field span-2">
-            <label for="edit-name">Nombre del Producto</label>
-            <input type="text" id="edit-name" required />
-          </div>
-          <div class="field">
-            <label for="edit-cat">ID Categoría</label>
-            <input type="number" id="edit-cat" min="1" required />
-          </div>
-          <div class="field">
-            <label for="edit-price">Precio Unitario ($)</label>
-            <input type="number" id="edit-price" step="0.01" min="0" required />
-          </div>
-          <div class="field">
-            <label for="edit-reorder">Punto de Reorden</label>
-            <input type="number" id="edit-reorder" min="0" required />
-          </div>
+    <!-- Catálogo de Productos -->
+    <section class="panel-card table-section">
+      <div class="section-header-bar">
+        <div class="panel-head no-margin">
+          <span class="panel-accent"></span>
+          <h2>Catálogo de Productos</h2>
+          <span id="prod-count" class="count-pill">0</span>
         </div>
-        <div class="form-actions">
-          <button type="button" class="btn-secondary" id="btn-cancel-edit">Cancelar</button>
-          <button type="submit" class="btn-accent">Guardar Cambios</button>
-        </div>
-      </form>
-    </section>
 
-    <!-- Catálogo de productos -->
-    <section class="card">
-      <div class="card-header">
-        <h2>Catálogo de Productos <span class="count-pill" id="prod-count">0</span></h2>
-      </div>
-      <div class="toolbar">
-        <div class="search-box">
-          <input type="text" id="search-query" placeholder="Buscar por nombre o código SKU..." />
+        <div class="toolbar">
+          <input
+            id="search-query"
+            type="search"
+            class="search-box"
+            placeholder="Buscar por nombre o código SKU..."
+          />
+          <label class="checkbox-label">
+            <input id="only-low-stock" type="checkbox" />
+            <span>Solo alertas de stock bajo</span>
+          </label>
+          <button id="btn-refresh" type="button" class="btn btn-outline">Actualizar</button>
         </div>
-        <label class="checkbox-pill">
-          <input type="checkbox" id="only-low-stock" />
-          Solo alertas de stock bajo
-        </label>
-        <button type="button" class="btn-secondary" id="btn-refresh">Actualizar</button>
       </div>
 
       <div class="table-wrap">
@@ -191,11 +269,18 @@
       </div>
     </section>
 
-    <!-- Historial Kardex -->
-    <section class="card">
-      <div class="card-header">
-        <h2>Historial de Movimientos <span class="count-pill" id="mov-count">0</span></h2>
-        <button type="button" class="btn-secondary btn-sm" id="btn-refresh-mov">Actualizar historial</button>
+    <!-- Historial de Movimientos -->
+    <section class="panel-card table-section">
+      <div class="section-header-bar">
+        <div class="panel-head no-margin">
+          <span class="panel-accent"></span>
+          <h2>Historial de Movimientos</h2>
+          <span id="mov-count" class="count-pill">0</span>
+        </div>
+
+        <button id="btn-refresh-mov" type="button" class="btn btn-outline">
+          Actualizar historial
+        </button>
       </div>
 
       <div class="table-wrap">
@@ -216,6 +301,13 @@
       </div>
     </section>
   </main>
+
+  <footer class="site-footer">
+    <div class="container footer-inner">
+      <span>FERRE-POS · Sistema de Inventario para Ferretería</span>
+      <span>FastAPI · MySQL · Frontend Modular</span>
+    </div>
+  </footer>
 
   <script src="app.js"></script>
 </body>
