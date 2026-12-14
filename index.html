@@ -3,21 +3,21 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>FERRE-POS — Control de Inventario y Bodega</title>
+  <title>FERRETODO — Control de Inventario y Bodega</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body class="ferre-theme">
   <header class="site-header">
     <div class="container header-inner">
       <div class="brand-block">
-        <span class="brand-tag">FERRE-POS</span>
+        <span class="brand-tag">FERRETODO</span>
         <div class="brand-titles">
-          <h1>Control de Inventario</h1>
-          <p>Gestión de existencias, kardex y reposición ferretera</p>
+          <h1>FERRETODO · Gestión de Inventario</h1>
+          <p>Existencias, kardex, reposición y análisis ferretero</p>
         </div>
       </div>
 
-      <div style="display: flex; align-items: center; gap: 12px; flex-wrap: wrap;">
+      <div class="header-right">
         <div id="session-bar" class="api-badge" style="display: none;">
           <span id="session-user-label">Usuario</span>
           <button id="btn-logout" type="button" class="btn-sm btn-outline" style="margin-left: 8px;">Salir</button>
@@ -31,42 +31,18 @@
     </div>
   </header>
 
-  <section class="hero-strip">
-    <div class="container hero-inner">
-      <div class="hero-copy">
-        <span class="hero-kicker">OPERACIÓN DE BODEGA &amp; MOSTRADOR</span>
-        <h2>Inventario preciso para <span class="highlight-orange">herramientas y obra</span></h2>
-        <p>
-          Consulta stock en tiempo real, registra entradas o salidas de almacén, crea nuevas
-          referencias por SKU y detecta quiebres antes de perder una venta.
-        </p>
-      </div>
-
-      <div class="hero-actions-summary">
-        <div class="summary-pill">
-          <strong>Backend</strong>
-          <span>FastAPI + MySQL</span>
-        </div>
-        <div class="summary-pill">
-          <strong>Kardex</strong>
-          <span>Entradas / Salidas</span>
-        </div>
-      </div>
-    </div>
-  </section>
-
-  <main class="container main-content">
+  <main class="main-shell">
     <div id="feedback" role="status" aria-live="polite"></div>
 
-    <!-- Pantalla de Inicio de Sesión estilo Ferretería -->
-    <section id="login-card" class="ferre-login-stage" aria-label="Iniciar Sesión en FERRE-POS">
+    <!-- Pantalla de Inicio de Sesión FERRETODO -->
+    <section id="login-card" class="ferre-login-stage" aria-label="Iniciar Sesión en FERRETODO">
       <div class="ferre-login-card">
         <div class="ferre-login-avatar" aria-hidden="true">
           <span>👤</span>
         </div>
 
         <h2 class="ferre-login-heading">Iniciar Sesión</h2>
-        <p class="ferre-login-caption">FERRE-POS · Accede a tu cuenta de bodega</p>
+        <p class="ferre-login-caption">FERRETODO · Accede a tu cuenta de bodega</p>
 
         <form id="login-form" class="ferre-login-form">
           <div class="ferre-field">
@@ -131,106 +107,173 @@
         </form>
 
         <div class="ferre-login-footer">
-          <span>FastAPI + MySQL · Control de Inventario Ferretero</span>
+          <span>FERRETODO · FastAPI + MySQL · Control de Inventario Ferretero</span>
         </div>
       </div>
     </section>
 
-    <!-- Contenido protegido (visible tras iniciar sesión) -->
-    <div id="app-workspace" style="display: none;">
-      <!-- Barra de KPIs -->
-      <section class="kpi-strip" aria-label="Indicadores de inventario">
-        <article id="kpi-refs-card" class="kpi-card">
-          <span class="kpi-icon kpi-icon-navy">SKU</span>
+    <!-- Workspace con Sidebar Izquierdo (visible tras iniciar sesión) -->
+    <div id="app-workspace" class="app-layout" style="display: none;">
+      <aside class="ferre-sidebar" aria-label="Menú lateral FERRETODO">
+        <div class="sidebar-brand">
+          <span class="sidebar-logo">FT</span>
           <div>
-            <span class="kpi-label">Referencias Activas</span>
-            <strong id="kpi-refs" class="kpi-value">0</strong>
+            <strong>FERRETODO</strong>
+            <small>Gestión de Inventario</small>
           </div>
-        </article>
-
-        <article class="kpi-card">
-          <span class="kpi-icon kpi-icon-navy">UND</span>
-          <div>
-            <span class="kpi-label">Unidades en Bodega</span>
-            <strong id="kpi-units" class="kpi-value">0</strong>
-          </div>
-        </article>
-
-        <article class="kpi-card">
-          <span class="kpi-icon kpi-icon-orange">$</span>
-          <div>
-            <span class="kpi-label">Valorización Total</span>
-            <strong id="kpi-value" class="kpi-value">$0.00</strong>
-          </div>
-        </article>
-
-        <article id="kpi-low-card" class="kpi-card kpi-card-alert">
-          <span class="kpi-icon kpi-icon-alert">!</span>
-          <div>
-            <span class="kpi-label">Alertas Stock Bajo</span>
-            <strong id="kpi-low" class="kpi-value">0</strong>
-          </div>
-        </article>
-      </section>
-
-      <!-- Panel de Edición de Producto (solo ADMIN) -->
-      <section id="edit-card" class="panel-card edit-panel" style="display: none;">
-        <div class="panel-head">
-          <span class="panel-accent"></span>
-          <h2>Editar Producto #<span id="edit-id-label"></span></h2>
         </div>
 
-        <form id="edit-product-form" class="form-stack">
-          <input id="edit-id" type="hidden" />
+        <nav class="sidebar-nav">
+          <button type="button" class="sidebar-link active" data-view="dashboard">
+            <span class="sidebar-dot"></span>
+            <span>Dashboard</span>
+          </button>
 
-          <div class="form-row-3">
-            <div class="field">
-              <label for="edit-sku">Código SKU</label>
-              <input id="edit-sku" type="text" maxlength="30" required />
-            </div>
+          <button type="button" class="sidebar-link" data-view="products">
+            <span class="sidebar-dot"></span>
+            <span>Productos</span>
+          </button>
 
-            <div class="field">
-              <label for="edit-name">Nombre</label>
-              <input id="edit-name" type="text" maxlength="150" required />
-            </div>
+          <button type="button" class="sidebar-link" data-view="movements">
+            <span class="sidebar-dot"></span>
+            <span>Movimientos</span>
+          </button>
 
-            <div class="field">
-              <label for="edit-cat">Categoría</label>
-              <select id="edit-cat" required></select>
-            </div>
+          <button type="button" class="sidebar-link" data-view="suppliers">
+            <span class="sidebar-dot"></span>
+            <span>Proveedores</span>
+          </button>
+
+          <button type="button" class="sidebar-link" data-view="purchase-orders">
+            <span class="sidebar-dot"></span>
+            <span>Órdenes de Compra</span>
+          </button>
+
+          <button type="button" class="sidebar-link role-admin-only hidden" data-view="management">
+            <span class="sidebar-dot"></span>
+            <span>Gerencia</span>
+          </button>
+        </nav>
+
+        <div class="sidebar-footer-card">
+          <span class="sidebar-role-tag">FERRETODO POS</span>
+          <small>FastAPI + MySQL activo</small>
+        </div>
+      </aside>
+
+      <div class="workspace-main">
+        <div class="workspace-topbar">
+          <div>
+            <h2 id="view-title" class="workspace-heading">Dashboard · FERRETODO</h2>
+            <p id="view-subtitle" class="workspace-subheading">Resumen general del inventario y operaciones de FERRETODO.</p>
           </div>
 
-          <div class="form-row-3">
-            <div class="field">
-              <label for="edit-price">Precio Unitario ($)</label>
-              <input id="edit-price" type="number" step="0.01" min="0.01" required />
-            </div>
-
-            <div class="field">
-              <label for="edit-reorder">Punto de Reorden</label>
-              <input id="edit-reorder" type="number" min="0" required />
-            </div>
+          <!-- Botones contextuales: solo aparecen en su vista correspondiente -->
+          <div id="contextual-action-slot" class="contextual-actions">
+            <button type="button" id="btn-toggle-new-product" class="btn btn-orange hidden">
+              + Nuevo Producto
+            </button>
+            <button type="button" id="btn-toggle-apply-movement" class="btn btn-orange hidden">
+              + Aplicar Movimiento
+            </button>
           </div>
+        </div>
 
-          <div class="form-actions">
-            <button id="btn-cancel-edit" type="button" class="btn btn-outline">Cancelar</button>
-            <button type="submit" class="btn btn-orange">Guardar Cambios</button>
-          </div>
-        </form>
-      </section>
+        <!-- Barra de KPIs -->
+        <section id="kpi-section" class="kpi-strip" aria-label="Indicadores de inventario">
+          <article id="kpi-refs-card" class="kpi-card">
+            <span class="kpi-icon kpi-icon-navy">SKU</span>
+            <div>
+              <span class="kpi-label">Referencias Activas</span>
+              <strong id="kpi-refs" class="kpi-value">0</strong>
+            </div>
+          </article>
 
-      <!-- Formularios operativos -->
-      <section class="forms-grid">
-        <div class="panel-card">
+          <article class="kpi-card">
+            <span class="kpi-icon kpi-icon-navy">UND</span>
+            <div>
+              <span class="kpi-label">Unidades en Bodega</span>
+              <strong id="kpi-units" class="kpi-value">0</strong>
+            </div>
+          </article>
+
+          <article class="kpi-card">
+            <span class="kpi-icon kpi-icon-orange">$</span>
+            <div>
+              <span class="kpi-label">Valorización Total</span>
+              <strong id="kpi-value" class="kpi-value">$0.00</strong>
+            </div>
+          </article>
+
+          <article id="kpi-low-card" class="kpi-card kpi-card-alert">
+            <span class="kpi-icon kpi-icon-alert">!</span>
+            <div>
+              <span class="kpi-label">Alertas Stock Bajo</span>
+              <strong id="kpi-low" class="kpi-value">0</strong>
+            </div>
+          </article>
+        </section>
+
+        <!-- Panel de Edición de Producto (solo ADMIN) -->
+        <section id="edit-card" class="panel-card edit-panel" style="display: none;">
           <div class="panel-head">
             <span class="panel-accent"></span>
-            <h2>Registrar Movimiento de Stock</h2>
+            <h2>Editar Producto #<span id="edit-id-label"></span></h2>
+          </div>
+
+          <form id="edit-product-form" class="form-stack">
+            <input id="edit-id" type="hidden" />
+
+            <div class="form-row-3">
+              <div class="field">
+                <label for="edit-sku">Código SKU</label>
+                <input id="edit-sku" type="text" maxlength="30" required />
+              </div>
+
+              <div class="field">
+                <label for="edit-name">Nombre</label>
+                <input id="edit-name" type="text" maxlength="150" required />
+              </div>
+
+              <div class="field">
+                <label for="edit-cat">Categoría</label>
+                <select id="edit-cat" required></select>
+              </div>
+            </div>
+
+            <div class="form-row-3">
+              <div class="field">
+                <label for="edit-price">Precio Unitario ($)</label>
+                <input id="edit-price" type="number" step="0.01" min="0.01" required />
+              </div>
+
+              <div class="field">
+                <label for="edit-reorder">Punto de Reorden</label>
+                <input id="edit-reorder" type="number" min="0" required />
+              </div>
+            </div>
+
+            <div class="form-actions">
+              <button id="btn-cancel-edit" type="button" class="btn btn-outline">Cancelar</button>
+              <button type="submit" class="btn btn-orange">Guardar Cambios</button>
+            </div>
+          </form>
+        </section>
+
+        <!-- Desplegable: Registrar Movimiento de Stock -->
+        <section id="movement-drawer" class="panel-card drawer-panel hidden" aria-label="Registrar Movimiento de Stock">
+          <div class="panel-head drawer-head">
+            <div class="drawer-title-group">
+              <span class="panel-accent"></span>
+              <h2>Registrar Movimiento de Stock · FERRETODO</h2>
+            </div>
+            <button type="button" id="btn-close-movement-drawer" class="btn-sm btn-outline">Cerrar</button>
           </div>
 
           <form id="movement-form" class="form-stack">
             <div class="form-row-3">
               <div class="field">
-                <label for="mov-product-id">Producto</label>
+                <label for="mov-product-id">Producto / Categoría</label>
                 <select id="mov-product-id" required>
                   <option value="">Selecciona un producto...</option>
                 </select>
@@ -251,13 +294,12 @@
               </div>
             </div>
 
-            <!-- Vista previa dinámica de stock -->
-            <div id="stock-preview" class="summary-pill" style="display: none; justify-content: space-between; width: 100%;">
+            <div id="stock-preview" class="summary-pill stock-preview-bar" style="display: none;">
               <span id="stock-preview-text">Selecciona un producto y cantidad</span>
             </div>
 
             <div class="field">
-              <label for="mov-notes">Notas / Referencia</label>
+              <label for="mov-notes">Notas de Referencia</label>
               <input
                 id="mov-notes"
                 type="text"
@@ -269,13 +311,16 @@
               <button id="btn-submit-movement" type="submit" class="btn btn-orange">Aplicar Movimiento</button>
             </div>
           </form>
-        </div>
+        </section>
 
-        <!-- Panel Nuevo Producto (solo ADMIN) -->
-        <div id="new-product-card" class="panel-card">
-          <div class="panel-head">
-            <span class="panel-accent"></span>
-            <h2>Nuevo Producto</h2>
+        <!-- Desplegable: Nuevo Producto (solo ADMIN) -->
+        <section id="new-product-drawer" class="panel-card drawer-panel hidden" aria-label="Nuevo Producto">
+          <div class="panel-head drawer-head">
+            <div class="drawer-title-group">
+              <span class="panel-accent"></span>
+              <h2>Nuevo Producto · FERRETODO</h2>
+            </div>
+            <button type="button" id="btn-close-product-drawer" class="btn-sm btn-outline">Cerrar</button>
           </div>
 
           <form id="product-form" class="form-stack">
@@ -319,165 +364,264 @@
               <button type="submit" class="btn btn-navy">Crear Producto</button>
             </div>
           </form>
-        </div>
-      </section>
+        </section>
 
-      <!-- Catálogo de Productos -->
-      <section class="panel-card table-section">
-        <div class="section-header-bar">
-          <div class="panel-head no-margin">
-            <span class="panel-accent"></span>
-            <h2>Catálogo de Productos</h2>
-            <span id="prod-count" class="count-pill">0</span>
-          </div>
+        <!-- Catálogo de Productos -->
+        <section id="catalog-section" class="panel-card table-section">
+          <div class="section-header-bar">
+            <div class="panel-head no-margin">
+              <span class="panel-accent"></span>
+              <h2>Stock Actual · Catálogo FERRETODO</h2>
+              <span id="prod-count" class="count-pill">0</span>
+            </div>
 
-          <div class="toolbar">
-            <input
-              id="search-query"
-              type="search"
-              class="search-box"
-              placeholder="Buscar por nombre o código SKU..."
-            />
-            <label class="checkbox-label">
-              <input id="only-low-stock" type="checkbox" />
-              <span>Solo alertas de stock bajo</span>
-            </label>
-            <button id="btn-refresh" type="button" class="btn btn-outline">Actualizar</button>
-          </div>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>ID</th>
-                <th>SKU</th>
-                <th>Producto</th>
-                <th>Categoría</th>
-                <th>Precio</th>
-                <th>Stock</th>
-                <th>Reorden</th>
-                <th>Estado</th>
-                <th>Acciones</th>
-              </tr>
-            </thead>
-            <tbody id="products-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- Historial de Movimientos -->
-      <section class="panel-card table-section">
-        <div class="section-header-bar">
-          <div class="panel-head no-margin">
-            <span class="panel-accent"></span>
-            <h2>Historial de Movimientos</h2>
-            <span id="mov-count" class="count-pill">0</span>
-          </div>
-
-          <button id="btn-refresh-mov" type="button" class="btn btn-outline">
-            Actualizar historial
-          </button>
-        </div>
-
-        <div class="table-wrap">
-          <table>
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>Producto</th>
-                <th>Tipo</th>
-                <th>Cantidad</th>
-                <th>Stock Previo</th>
-                <th>Stock Final</th>
-                <th>Notas</th>
-              </tr>
-            </thead>
-            <tbody id="movements-tbody"></tbody>
-          </table>
-        </div>
-      </section>
-
-      <!-- MÓDULO DE GERENCIA (SOLO ADMIN) -->
-      <section id="management-section" class="panel-card management-card role-admin-only hidden" aria-label="Módulo de Gerencia">
-        <div class="section-header-bar management-header">
-          <div>
-            <span class="role-badge role-badge--admin" id="management-role-badge">VISTA GERENCIAL · ADMIN</span>
-            <h2>Módulo de Gerencia y Reposición</h2>
-            <p class="card-subtitle">Prioridad de compra, rotación de inventario y capital inmovilizado por categoría.</p>
-          </div>
-          <button type="button" id="btn-refresh-management" class="btn btn-outline">Actualizar reporte</button>
-        </div>
-
-        <div class="management-grid">
-          <div class="management-panel">
-            <h3>Prioridad de reposición</h3>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>SKU</th>
-                    <th>Producto</th>
-                    <th>Stock / Reorden</th>
-                    <th>Déficit</th>
-                    <th>Sugerido</th>
-                  </tr>
-                </thead>
-                <tbody id="mgmt-replenishment-body">
-                  <tr><td colspan="5" class="empty-cell">Sin datos cargados.</td></tr>
-                </tbody>
-              </table>
+            <div class="toolbar">
+              <input
+                id="search-query"
+                type="search"
+                class="search-box"
+                placeholder="Buscar por nombre o código SKU..."
+              />
+              <button id="btn-refresh" type="button" class="btn btn-outline">Actualizar</button>
             </div>
           </div>
 
-          <div class="management-panel">
-            <h3>Rotación por referencia</h3>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>SKU</th>
-                    <th>Producto</th>
-                    <th>Entradas (IN)</th>
-                    <th>Salidas (OUT)</th>
-                    <th>Movs</th>
-                  </tr>
-                </thead>
-                <tbody id="mgmt-rotation-body">
-                  <tr><td colspan="5" class="empty-cell">Sin datos cargados.</td></tr>
-                </tbody>
-              </table>
+          <!-- Filtros desplegables de Productos (solo visibles al seleccionar Productos) -->
+          <div id="product-filter-bar" class="product-filter-bar hidden">
+            <div class="filter-pills">
+              <button type="button" class="filter-pill-btn" data-filter-toggle="category">Categoría</button>
+              <button type="button" class="filter-pill-btn" data-filter-toggle="price">Por precio</button>
+              <button type="button" class="filter-pill-btn" data-filter-toggle="stock">Stock bajo o alto</button>
+            </div>
+
+            <div id="filter-panel-category" class="filter-subpanel hidden">
+              <label for="filter-category-select">Filtrar por categoría:</label>
+              <select id="filter-category-select">
+                <option value="">Todas las categorías</option>
+              </select>
+            </div>
+
+            <div id="filter-panel-price" class="filter-subpanel hidden">
+              <label for="filter-price-order">Ordenar por precio:</label>
+              <select id="filter-price-order">
+                <option value="default">Predeterminado</option>
+                <option value="asc">Menor a mayor precio</option>
+                <option value="desc">Mayor a menor precio</option>
+              </select>
+            </div>
+
+            <div id="filter-panel-stock" class="filter-subpanel hidden">
+              <label for="filter-stock-mode">Nivel de stock:</label>
+              <select id="filter-stock-mode">
+                <option value="all">Todos los niveles</option>
+                <option value="low">Stock bajo (en alerta)</option>
+                <option value="high">Stock alto / mayor existencia</option>
+              </select>
+              <input id="only-low-stock" type="checkbox" class="sr-only" />
             </div>
           </div>
 
-          <div class="management-panel management-panel--wide">
-            <h3>Capital inmovilizado por categoría</h3>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Categoría</th>
-                    <th>SKUs Activos</th>
-                    <th>Unidades</th>
-                    <th>En Stock Bajo</th>
-                    <th>Capital Inmovilizado</th>
-                  </tr>
-                </thead>
-                <tbody id="mgmt-capital-body">
-                  <tr><td colspan="5" class="empty-cell">Sin datos cargados.</td></tr>
-                </tbody>
-              </table>
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>ID</th>
+                  <th>SKU</th>
+                  <th>Producto</th>
+                  <th>Categoría</th>
+                  <th>Precio</th>
+                  <th>Stock</th>
+                  <th>Reorden</th>
+                  <th>Estado</th>
+                  <th>Acciones</th>
+                </tr>
+              </thead>
+              <tbody id="products-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Historial de Movimientos -->
+        <section id="movements-section" class="panel-card table-section">
+          <div class="section-header-bar">
+            <div class="panel-head no-margin">
+              <span class="panel-accent"></span>
+              <h2>Últimos Movimientos · Kardex</h2>
+              <span id="mov-count" class="count-pill">0</span>
+            </div>
+
+            <button id="btn-refresh-mov" type="button" class="btn btn-outline">
+              Actualizar historial
+            </button>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Producto</th>
+                  <th>Tipo</th>
+                  <th>Cantidad</th>
+                  <th>Stock Previo</th>
+                  <th>Stock Final</th>
+                  <th>Notas</th>
+                </tr>
+              </thead>
+              <tbody id="movements-tbody"></tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Sección Proveedores · FERRETODO -->
+        <section id="suppliers-section" class="panel-card table-section hidden" aria-label="Proveedores FERRETODO">
+          <div class="section-header-bar">
+            <div class="panel-head no-margin">
+              <span class="panel-accent"></span>
+              <h2>Proveedores · FERRETODO</h2>
             </div>
           </div>
-        </div>
-      </section>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Proveedor</th>
+                  <th>Línea Ferretera</th>
+                  <th>Contacto</th>
+                  <th>Condición</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr>
+                  <td><strong>Distribuidora Industrial del Sur</strong></td>
+                  <td>Herramientas Manuales y Fijación</td>
+                  <td>compras@distsurferre.com</td>
+                  <td><span class="badge badge-ok">ACTIVO</span></td>
+                </tr>
+                <tr>
+                  <td><strong>Cables y Tuberías del Huila</strong></td>
+                  <td>Material Eléctrico y Plomería</td>
+                  <td>ventas@cableshuila.com</td>
+                  <td><span class="badge badge-ok">ACTIVO</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- Sección Órdenes de Compra · FERRETODO -->
+        <section id="purchase-orders-section" class="panel-card table-section hidden" aria-label="Órdenes de Compra FERRETODO">
+          <div class="section-header-bar">
+            <div class="panel-head no-margin">
+              <span class="panel-accent"></span>
+              <h2>Órdenes de Compra · FERRETODO</h2>
+            </div>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>Orden</th>
+                  <th>Proveedor</th>
+                  <th>Motivo</th>
+                  <th>Estado</th>
+                </tr>
+              </thead>
+              <tbody id="purchase-orders-tbody">
+                <tr>
+                  <td><code>OC-001</code></td>
+                  <td>Distribuidora Industrial del Sur</td>
+                  <td>Reposición de referencias en alerta</td>
+                  <td><span class="badge badge-adj">PENDIENTE</span></td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </section>
+
+        <!-- MÓDULO DE GERENCIA (SOLO ADMIN) -->
+        <section id="management-section" class="panel-card management-card role-admin-only hidden" aria-label="Módulo de Gerencia">
+          <div class="section-header-bar management-header">
+            <div>
+              <span class="role-badge role-badge--admin" id="management-role-badge">FERRETODO · VISTA GERENCIAL ADMIN</span>
+              <h2>Módulo de Gerencia y Reposición</h2>
+              <p class="card-subtitle">Prioridad de compra, rotación de inventario y capital inmovilizado por categoría.</p>
+            </div>
+            <button type="button" id="btn-refresh-management" class="btn btn-outline">Actualizar reporte</button>
+          </div>
+
+          <div class="management-grid">
+            <div class="management-panel">
+              <h3>Prioridad de reposición</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>Producto</th>
+                      <th>Stock / Reorden</th>
+                      <th>Déficit</th>
+                      <th>Sugerido</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mgmt-replenishment-body">
+                    <tr><td colspan="5" class="empty-cell">Sin datos cargados.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="management-panel">
+              <h3>Rotación por referencia</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>SKU</th>
+                      <th>Producto</th>
+                      <th>Entradas (IN)</th>
+                      <th>Salidas (OUT)</th>
+                      <th>Movs</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mgmt-rotation-body">
+                    <tr><td colspan="5" class="empty-cell">Sin datos cargados.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="management-panel management-panel--wide">
+              <h3>Capital inmovilizado por categoría</h3>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Categoría</th>
+                      <th>SKUs Activos</th>
+                      <th>Unidades</th>
+                      <th>En Stock Bajo</th>
+                      <th>Capital Inmovilizado</th>
+                    </tr>
+                  </thead>
+                  <tbody id="mgmt-capital-body">
+                    <tr><td colspan="5" class="empty-cell">Sin datos cargados.</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+        </section>
+      </div>
     </div>
   </main>
 
   <footer class="site-footer">
     <div class="container footer-inner">
-      <span>FERRE-POS · Sistema de Inventario para Ferretería</span>
-      <span>FastAPI · MySQL · Frontend Modular</span>
+      <span>FERRETODO · Control de Inventario para Ferretería</span>
+      <span>FastAPI · MySQL · Sidebar Híbrido ADMIN / OPERATOR</span>
     </div>
   </footer>
 

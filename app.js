@@ -5,6 +5,7 @@ let currentProducts = [];
 let allProductsCache = [];
 let categoriesCache = [];
 let feedbackTimer = null;
+let currentSidebarView = "dashboard";
 
 function escapeHtml(value) {
   return String(value ?? "")
@@ -99,12 +100,149 @@ function applyRoleExperience(role) {
   }
 }
 
+const VIEW_META = {
+  dashboard: {
+    title: "Dashboard · FERRETODO",
+    subtitle: "Resumen general del inventario, movimientos y alertas de stock.",
+  },
+  products: {
+    title: "Productos · FERRETODO",
+    subtitle: "Filtra por categoría, precio o stock y despliega el alta de nuevos productos.",
+  },
+  movements: {
+    title: "Movimientos · Kardex FERRETODO",
+    subtitle: "Aplica entradas, salidas o ajustes y revisa el historial de movimientos.",
+  },
+  suppliers: {
+    title: "Proveedores · FERRETODO",
+    subtitle: "Directorio de proveedores y líneas ferreteras.",
+  },
+  "purchase-orders": {
+    title: "Órdenes de Compra · FERRETODO",
+    subtitle: "Control de órdenes de reposición y abastecimiento.",
+  },
+  management: {
+    title: "Gerencia y Reposición · FERRETODO",
+    subtitle: "Análisis de prioridad de compra, rotación y capital inmovilizado.",
+  },
+};
+
+function setProductDrawerOpen(open) {
+  const drawer = document.getElementById("new-product-drawer");
+  if (!drawer) return;
+  if (open && isAdmin()) {
+    drawer.classList.remove("hidden");
+    const skuInput = document.getElementById("prod-sku");
+    if (skuInput) skuInput.focus();
+  } else {
+    drawer.classList.add("hidden");
+  }
+}
+
+function setMovementDrawerOpen(open) {
+  const drawer = document.getElementById("movement-drawer");
+  if (!drawer) return;
+  if (open) {
+    drawer.classList.remove("hidden");
+    const qtyInput = document.getElementById("mov-qty");
+    if (qtyInput) qtyInput.focus();
+  } else {
+    drawer.classList.add("hidden");
+  }
+}
+
+function setActiveSidebarView(viewName) {
+  if (viewName === "management" && !isAdmin()) {
+    viewName = "dashboard";
+  }
+
+  currentSidebarView = viewName;
+
+  document.querySelectorAll(".sidebar-link").forEach((btn) => {
+    btn.classList.toggle("active", btn.getAttribute("data-view") === viewName);
+  });
+
+  const meta = VIEW_META[viewName] || VIEW_META.dashboard;
+  const titleEl = document.getElementById("view-title");
+  const subtitleEl = document.getElementById("view-subtitle");
+  if (titleEl) titleEl.textContent = meta.title;
+  if (subtitleEl) subtitleEl.textContent = meta.subtitle;
+
+  const btnNewProd = document.getElementById("btn-toggle-new-product");
+  const btnApplyMov = document.getElementById("btn-toggle-apply-movement");
+  const filterBar = document.getElementById("product-filter-bar");
+
+  // "+ Nuevo Producto" SOLO aparece en la vista "products" y para ADMIN
+  if (btnNewProd) {
+    if (viewName === "products" && isAdmin()) {
+      btnNewProd.classList.remove("hidden");
+    } else {
+      btnNewProd.classList.add("hidden");
+    }
+  }
+
+  // "+ Aplicar Movimiento" SOLO aparece en la vista "movements"
+  if (btnApplyMov) {
+    if (viewName === "movements") {
+      btnApplyMov.classList.remove("hidden");
+    } else {
+      btnApplyMov.classList.add("hidden");
+    }
+  }
+
+  // Filtros desplegables de productos SOLO en la vista "products"
+  if (filterBar) {
+    if (viewName === "products") {
+      filterBar.classList.remove("hidden");
+    } else {
+      filterBar.classList.add("hidden");
+    }
+  }
+
+  // Al cambiar de vista, cerrar desplegables para mantener limpia la pantalla
+  if (viewName !== "products") {
+    setProductDrawerOpen(false);
+  }
+  if (viewName !== "movements") {
+    setMovementDrawerOpen(false);
+  }
+
+  const kpiSec = document.getElementById("kpi-section");
+  const catalogSec = document.getElementById("catalog-section");
+  const movementsSec = document.getElementById("movements-section");
+  const suppliersSec = document.getElementById("suppliers-section");
+  const ordersSec = document.getElementById("purchase-orders-section");
+  const mgmtSec = document.getElementById("management-section");
+
+  if (kpiSec) kpiSec.style.display = viewName === "dashboard" ? "grid" : "none";
+  if (catalogSec) {
+    catalogSec.style.display = viewName === "dashboard" || viewName === "products" ? "block" : "none";
+  }
+  if (movementsSec) {
+    movementsSec.style.display = viewName === "dashboard" || viewName === "movements" ? "block" : "none";
+  }
+  if (suppliersSec) {
+    suppliersSec.classList.toggle("hidden", viewName !== "suppliers");
+  }
+  if (ordersSec) {
+    ordersSec.classList.toggle("hidden", viewName !== "purchase-orders");
+  }
+
+  if (mgmtSec) {
+    if ((viewName === "management" || viewName === "dashboard") && isAdmin()) {
+      mgmtSec.classList.remove("hidden");
+      mgmtSec.style.display = "block";
+    } else {
+      mgmtSec.style.display = "none";
+    }
+  }
+}
+
 function applyRoleUI() {
   const session = getSession();
   const loginCard = document.getElementById("login-card");
   const workspace = document.getElementById("app-workspace");
   const sessionBar = document.getElementById("session-bar");
-  const newProductCard = document.getElementById("new-product-card");
   const editCard = document.getElementById("edit-card");
   const managementSection = document.getElementById("management-section");
 
@@ -120,7 +258,7 @@ function applyRoleUI() {
 
   document.body.classList.add("logged-in");
   if (loginCard) loginCard.style.display = "none";
-  if (workspace) workspace.style.display = "block";
+  if (workspace) workspace.style.display = "grid";
   if (sessionBar) sessionBar.style.display = "inline-flex";
 
   const userLabel = document.getElementById("session-user-label");
@@ -130,14 +268,19 @@ function applyRoleUI() {
 
   applyRoleExperience(session.user.role);
 
-  if (isAdmin()) {
-    if (newProductCard) newProductCard.style.display = "block";
-    if (managementSection) managementSection.classList.remove("hidden");
-  } else {
-    if (newProductCard) newProductCard.style.display = "none";
-    if (editCard) editCard.style.display = "none";
-    if (managementSection) managementSection.classList.add("hidden");
+  document.querySelectorAll(".role-admin-only").forEach((el) => {
+    if (isAdmin()) {
+      el.classList.remove("hidden");
+    } else {
+      el.classList.add("hidden");
+    }
+  });
+
+  if (!isAdmin() && editCard) {
+    editCard.style.display = "none";
   }
+
+  setActiveSidebarView("dashboard");
 }
 
 async function handleUnauthorized(res) {
@@ -191,9 +334,17 @@ async function loadCategories() {
 
     const prodCatSelect = document.getElementById("prod-cat");
     const editCatSelect = document.getElementById("edit-cat");
+    const filterCatSelect = document.getElementById("filter-category-select");
 
-    if (prodCatSelect) prodCatSelect.innerHTML = `<option value="">Selecciona categoría...</option>${optionsHtml}`;
+    if (prodCatSelect) {
+      prodCatSelect.innerHTML = `<option value="">Selecciona categoría...</option>${optionsHtml}`;
+    }
     if (editCatSelect) editCatSelect.innerHTML = optionsHtml;
+    if (filterCatSelect) {
+      const prevCat = filterCatSelect.value;
+      filterCatSelect.innerHTML = `<option value="">Todas las categorías</option>${optionsHtml}`;
+      if (prevCat) filterCatSelect.value = prevCat;
+    }
   } catch (err) {
     showFeedback(err.message, true);
   }
@@ -207,7 +358,7 @@ function populateMovementProductSelect(products) {
   const options = products
     .map(
       (p) =>
-        `<option value="${p.id}">${escapeHtml(p.sku)} — ${escapeHtml(p.product_name)} (Stock: ${p.stock_quantity})</option>`
+        `<option value="${p.id}">${escapeHtml(p.sku)} — ${escapeHtml(p.product_name)} (${escapeHtml(p.category_name ?? `Cat. ${p.category_id}`)}) · Stock: ${p.stock_quantity}</option>`
     )
     .join("");
 
@@ -240,7 +391,7 @@ function updateStockPreview() {
 
   if (!qty || qty <= 0 || !Number.isInteger(qty)) {
     previewText.textContent = `Stock actual: ${currentStock} und. Ingresa una cantidad entera positiva.`;
-    previewText.style.color = "";
+    previewText.style.color = "#cbd5e1";
     submitBtn.disabled = false;
     return;
   }
@@ -252,13 +403,81 @@ function updateStockPreview() {
 
   if (movType === "OUT" && qty > currentStock) {
     previewText.textContent = `Stock insuficiente: disponible ${currentStock} und, intentas retirar ${qty} und.`;
-    previewText.style.color = "#b91c1c";
+    previewText.style.color = "#f87171";
     submitBtn.disabled = true;
   } else {
     const alertTag = resulting <= Number(product.reorder_point) ? " (quedará en STOCK BAJO)" : "";
     previewText.textContent = `Stock actual: ${currentStock} → Stock final estimado: ${resulting} und${alertTag}`;
-    previewText.style.color = resulting <= Number(product.reorder_point) ? "#b45309" : "#15803d";
+    previewText.style.color = resulting <= Number(product.reorder_point) ? "#fbbf24" : "#4ade80";
     submitBtn.disabled = false;
+  }
+}
+
+function applyClientProductFilters(rows) {
+  let list = [...rows];
+  const catVal = document.getElementById("filter-category-select")?.value || "";
+  const priceOrder = document.getElementById("filter-price-order")?.value || "default";
+  const stockMode = document.getElementById("filter-stock-mode")?.value || "all";
+
+  if (catVal) {
+    list = list.filter((p) => String(p.category_id) === String(catVal));
+  }
+
+  if (stockMode === "low") {
+    list = list.filter((p) => p.stock_status === "LOW_STOCK");
+  } else if (stockMode === "high") {
+    list = [...list].sort((a, b) => Number(b.stock_quantity || 0) - Number(a.stock_quantity || 0));
+  }
+
+  if (priceOrder === "asc") {
+    list.sort((a, b) => Number(a.unit_price || 0) - Number(b.unit_price || 0));
+  } else if (priceOrder === "desc") {
+    list.sort((a, b) => Number(b.unit_price || 0) - Number(a.unit_price || 0));
+  }
+
+  return list;
+}
+
+function renderProductsTable(rows) {
+  const tbody = document.getElementById("products-tbody");
+  tbody.innerHTML = "";
+
+  if (rows.length === 0) {
+    tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No se encontraron productos con los filtros actuales.</td></tr>`;
+    return;
+  }
+
+  const adminMode = isAdmin();
+
+  for (const p of rows) {
+    const isLow = p.stock_status === "LOW_STOCK";
+    const tr = document.createElement("tr");
+    if (isLow) tr.classList.add("row-low");
+
+    const adminButtons = adminMode
+      ? `
+          <button type="button" class="btn-sm btn-edit" onclick="startEdit(${p.id})">Editar</button>
+          <button type="button" class="btn-sm btn-danger" onclick="deactivateProduct(${p.id})">Desactivar</button>
+        `
+      : "";
+
+    tr.innerHTML = `
+      <td>#${p.id}</td>
+      <td><code>${escapeHtml(p.sku)}</code></td>
+      <td><strong>${escapeHtml(p.product_name)}</strong></td>
+      <td>${escapeHtml(p.category_name ?? `Cat. ${p.category_id}`)}</td>
+      <td>$${Number(p.unit_price).toFixed(2)}</td>
+      <td><strong>${p.stock_quantity}</strong></td>
+      <td>${p.reorder_point}</td>
+      <td><span class="badge ${isLow ? "badge-low" : "badge-ok"}">${isLow ? "STOCK BAJO" : "ÓPTIMO"}</span></td>
+      <td>
+        <div class="actions">
+          <button type="button" class="btn-sm btn-move" onclick="quickMovement(${p.id})" title="Registrar entrada o salida">± Stock</button>
+          ${adminButtons}
+        </div>
+      </td>
+    `;
+    tbody.appendChild(tr);
   }
 }
 
@@ -279,7 +498,6 @@ async function loadProducts() {
     if (!res.ok) throw new Error(json.detail || "Error al cargar productos");
 
     setApiStatus(true);
-    currentProducts = json.data;
     if (!query && !onlyLow) {
       allProductsCache = json.data;
       populateMovementProductSelect(allProductsCache);
@@ -288,49 +506,10 @@ async function loadProducts() {
       populateMovementProductSelect(allProductsCache);
     }
 
-    document.getElementById("prod-count").textContent = json.count;
+    currentProducts = applyClientProductFilters(json.data);
+    document.getElementById("prod-count").textContent = currentProducts.length;
     updateKPIs(currentProducts);
-
-    const tbody = document.getElementById("products-tbody");
-    tbody.innerHTML = "";
-
-    if (currentProducts.length === 0) {
-      tbody.innerHTML = `<tr><td colspan="9" class="empty-state">No se encontraron productos con los filtros actuales.</td></tr>`;
-      return;
-    }
-
-    const adminMode = isAdmin();
-
-    for (const p of currentProducts) {
-      const isLow = p.stock_status === "LOW_STOCK";
-      const tr = document.createElement("tr");
-      if (isLow) tr.classList.add("row-low");
-
-      const adminButtons = adminMode
-        ? `
-            <button type="button" class="btn-sm btn-edit" onclick="startEdit(${p.id})">Editar</button>
-            <button type="button" class="btn-sm btn-danger" onclick="deactivateProduct(${p.id})">Desactivar</button>
-          `
-        : "";
-
-      tr.innerHTML = `
-        <td>#${p.id}</td>
-        <td><code>${escapeHtml(p.sku)}</code></td>
-        <td><strong>${escapeHtml(p.product_name)}</strong></td>
-        <td>${escapeHtml(p.category_name ?? `Cat. ${p.category_id}`)}</td>
-        <td>$${Number(p.unit_price).toFixed(2)}</td>
-        <td><strong>${p.stock_quantity}</strong></td>
-        <td>${p.reorder_point}</td>
-        <td><span class="badge ${isLow ? "badge-low" : "badge-ok"}">${isLow ? "STOCK BAJO" : "ÓPTIMO"}</span></td>
-        <td>
-          <div class="actions">
-            <button type="button" class="btn-sm btn-move" onclick="quickMovement(${p.id})" title="Registrar entrada o salida">± Stock</button>
-            ${adminButtons}
-          </div>
-        </td>
-      `;
-      tbody.appendChild(tr);
-    }
+    renderProductsTable(currentProducts);
   } catch (err) {
     setApiStatus(false);
     showFeedback(err.message, true);
@@ -473,11 +652,13 @@ async function loadManagementReport() {
 }
 
 function quickMovement(id) {
+  setActiveSidebarView("movements");
+  setMovementDrawerOpen(true);
   const select = document.getElementById("mov-product-id");
   select.value = String(id);
   updateStockPreview();
-  document.getElementById("mov-qty").focus();
-  select.scrollIntoView({ behavior: "smooth", block: "center" });
+  const qtyInput = document.getElementById("mov-qty");
+  if (qtyInput) qtyInput.focus();
 }
 
 function startEdit(id) {
@@ -519,7 +700,7 @@ document.getElementById("login-form").addEventListener("submit", async (e) => {
 
     saveSession({ token: json.token, user: json.user });
     e.target.reset();
-    showFeedback(`Bienvenido, ${json.user.username} (${json.user.role})`);
+    showFeedback(`Bienvenido a FERRETODO, ${json.user.username} (${json.user.role})`);
     await initWorkspace();
   } catch (err) {
     showFeedback(err.message, true);
@@ -645,6 +826,7 @@ document.getElementById("product-form").addEventListener("submit", async (e) => 
     e.target.reset();
     document.getElementById("prod-stock").value = "0";
     document.getElementById("prod-reorder").value = "5";
+    setProductDrawerOpen(false);
     allProductsCache = [];
     await loadProducts();
     if (isAdmin()) await loadManagementReport();
@@ -696,6 +878,62 @@ if (togglePwdBtn && pwdInput) {
     pwdInput.type = pwdInput.type === "password" ? "text" : "password";
   });
 }
+
+document.querySelectorAll(".sidebar-link").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const view = btn.getAttribute("data-view");
+    setActiveSidebarView(view);
+  });
+});
+
+const toggleNewProdBtn = document.getElementById("btn-toggle-new-product");
+if (toggleNewProdBtn) {
+  toggleNewProdBtn.addEventListener("click", () => {
+    const drawer = document.getElementById("new-product-drawer");
+    const isHidden = drawer ? drawer.classList.contains("hidden") : true;
+    setProductDrawerOpen(isHidden);
+  });
+}
+
+const closeProdDrawerBtn = document.getElementById("btn-close-product-drawer");
+if (closeProdDrawerBtn) {
+  closeProdDrawerBtn.addEventListener("click", () => setProductDrawerOpen(false));
+}
+
+const toggleApplyMovBtn = document.getElementById("btn-toggle-apply-movement");
+if (toggleApplyMovBtn) {
+  toggleApplyMovBtn.addEventListener("click", () => {
+    const drawer = document.getElementById("movement-drawer");
+    const isHidden = drawer ? drawer.classList.contains("hidden") : true;
+    setMovementDrawerOpen(isHidden);
+  });
+}
+
+const closeMovDrawerBtn = document.getElementById("btn-close-movement-drawer");
+if (closeMovDrawerBtn) {
+  closeMovDrawerBtn.addEventListener("click", () => setMovementDrawerOpen(false));
+}
+
+document.querySelectorAll(".filter-pill-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    const key = btn.getAttribute("data-filter-toggle");
+    const subpanel = document.getElementById(`filter-panel-${key}`);
+    if (!subpanel) return;
+    const willOpen = subpanel.classList.contains("hidden");
+    subpanel.classList.toggle("hidden", !willOpen);
+    btn.classList.toggle("active", willOpen);
+  });
+});
+
+document.getElementById("filter-category-select")?.addEventListener("change", loadProducts);
+document.getElementById("filter-price-order")?.addEventListener("change", loadProducts);
+document.getElementById("filter-stock-mode")?.addEventListener("change", (e) => {
+  const checkbox = document.getElementById("only-low-stock");
+  if (checkbox) {
+    checkbox.checked = e.target.value === "low";
+  }
+  loadProducts();
+});
 
 async function initWorkspace() {
   document.body.classList.add("ferre-theme");
