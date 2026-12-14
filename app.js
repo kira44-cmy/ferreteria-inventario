@@ -109,14 +109,16 @@ function applyRoleUI() {
   const managementSection = document.getElementById("management-section");
 
   if (!session || !session.token) {
-    if (loginCard) loginCard.style.display = "block";
+    document.body.classList.remove("logged-in");
+    document.body.classList.remove("role-anim-admin", "role-anim-operator");
+    if (loginCard) loginCard.style.display = "flex";
     if (workspace) workspace.style.display = "none";
     if (sessionBar) sessionBar.style.display = "none";
     if (managementSection) managementSection.classList.add("hidden");
-    document.body.classList.remove("role-anim-admin", "role-anim-operator");
     return;
   }
 
+  document.body.classList.add("logged-in");
   if (loginCard) loginCard.style.display = "none";
   if (workspace) workspace.style.display = "block";
   if (sessionBar) sessionBar.style.display = "inline-flex";

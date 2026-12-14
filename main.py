@@ -7,6 +7,7 @@ from inventory_service import (
     ValidationError,
     authenticate_user,
     create_product,
+    get_management_report,
     get_session_user,
     list_categories,
     list_movements,
@@ -215,6 +216,7 @@ def get_movements(
         return {"count": len(rows), "data": rows}
     except Exception as exc:
         raise HTTPException(status_code=500, detail=str(exc))
+
 
 @app.get("/reports/management")
 def management_report(_user: dict = Depends(require_roles("ADMIN"))):

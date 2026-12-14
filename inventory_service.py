@@ -437,7 +437,7 @@ def get_management_report():
                 COUNT(p.`id`) AS `active_skus`,
                 COALESCE(SUM(p.`stock_quantity`), 0) AS `total_units`,
                 COALESCE(SUM(p.`stock_quantity` * p.`unit_price`), 0) AS `immobilized_capital`,
-                SUM(CASE WHEN p.`stock_quantity` <= p.`reorder_point` THEN 1 ELSE 0 END) AS `low_stock_skus`
+                COALESCE(SUM(CASE WHEN p.`stock_quantity` <= p.`reorder_point` THEN 1 ELSE 0 END), 0) AS `low_stock_skus`
             FROM `categories` AS c
             LEFT JOIN `products` AS p
                 ON p.`category_id` = c.`id` AND p.`is_active` = 1
@@ -448,17 +448,24 @@ def get_management_report():
         )
         categories_summary = cursor.fetchall()
 
-        replenishment_queue = [
-            {
-                **row,
-                "suggested_order_qty": int(row["deficit"]) + int(row["reorder_point"]) if row["deficit"] > 0 else 0,
-            }
-            for row in products
-            if row["stock_status"] == "LOW_STOCK"
-        ]
+        replenishment_queue = []
+        for row in products:
+            if row.get("stock_status") == "LOW_STOCK":
+                deficit = int(row.get("deficit") or 0)
+                reorder_point = int(row.get("reorder_point") or 0)
+                suggested_order_qty = (deficit + reorder_point) if deficit > 0 else max(reorder_point, 1)
+                replenishment_queue.append({
+                    **row,
+                    "deficit": deficit,
+                    "reorder_point": reorder_point,
+                    "suggested_order_qty": suggested_order_qty,
+                })
 
-        total_capital = sum((Decimal(str(row["capital_value"])) for row in products), Decimal("0.00"))
-        total_out_units = sum((int(row["total_out"]) for row in rotation), 0)
+        total_capital = sum(
+            (Decimal(str(row.get("capital_value") or "0.00")) for row in products),
+            Decimal("0.00"),
+        )
+        total_out_units = sum((int(row.get("total_out") or 0) for row in rotation), 0)
 
         return {
             "summary": {
