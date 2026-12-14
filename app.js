@@ -1,10 +1,60 @@
 const API_URL = "http://127.0.0.1:8000";
+const SESSION_KEY = "ferrepos_session";
+
 let currentProducts = [];
+let allProductsCache = [];
+let categoriesCache = [];
 let feedbackTimer = null;
+
+function escapeHtml(value) {
+  return String(value ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function getSession() {
+  try {
+    const raw = sessionStorage.getItem(SESSION_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch {
+    return null;
+  }
+}
+
+function saveSession(session) {
+  sessionStorage.setItem(SESSION_KEY, JSON.stringify(session));
+}
+
+function clearSession() {
+  sessionStorage.removeItem(SESSION_KEY);
+}
+
+function getCurrentRole() {
+  const s = getSession();
+  return s && s.user ? s.user.role : null;
+}
+
+function isAdmin() {
+  return getCurrentRole() === "ADMIN";
+}
+
+function authHeaders(extra = {}) {
+  const s = getSession();
+  const headers = { ...extra };
+  if (s && s.token) {
+    headers["Authorization"] = `Bearer ${s.token}`;
+  }
+  return headers;
+}
 
 function showFeedback(msg, isError = false) {
   const el = document.getElementById("feedback");
+  if (!el) return;
   el.textContent = msg;
+  el.style.display = "block";
   el.className = isError ? "fb-err" : "fb-ok";
 
   clearTimeout(feedbackTimer);
@@ -17,6 +67,7 @@ function showFeedback(msg, isError = false) {
 function setApiStatus(online) {
   const dot = document.getElementById("api-dot");
   const label = document.getElementById("api-status-text");
+  if (!dot || !label) return;
   if (online) {
     dot.classList.remove("offline");
     label.textContent = "API conectada (127.0.0.1:8000)";
@@ -24,6 +75,77 @@ function setApiStatus(online) {
     dot.classList.add("offline");
     label.textContent = "Sin conexión con FastAPI";
   }
+}
+
+async function checkApiHealth() {
+  try {
+    const res = await fetch(`${API_URL}/`);
+    setApiStatus(res.ok);
+  } catch {
+    setApiStatus(false);
+  }
+}
+
+function applyRoleExperience(role) {
+  document.body.classList.add("ferre-theme");
+  document.body.classList.remove("role-anim-admin", "role-anim-operator");
+
+  void document.body.offsetWidth;
+
+  if (role === "ADMIN") {
+    document.body.classList.add("role-anim-admin");
+  } else if (role === "OPERATOR") {
+    document.body.classList.add("role-anim-operator");
+  }
+}
+
+function applyRoleUI() {
+  const session = getSession();
+  const loginCard = document.getElementById("login-card");
+  const workspace = document.getElementById("app-workspace");
+  const sessionBar = document.getElementById("session-bar");
+  const newProductCard = document.getElementById("new-product-card");
+  const editCard = document.getElementById("edit-card");
+  const managementSection = document.getElementById("management-section");
+
+  if (!session || !session.token) {
+    if (loginCard) loginCard.style.display = "block";
+    if (workspace) workspace.style.display = "none";
+    if (sessionBar) sessionBar.style.display = "none";
+    if (managementSection) managementSection.classList.add("hidden");
+    document.body.classList.remove("role-anim-admin", "role-anim-operator");
+    return;
+  }
+
+  if (loginCard) loginCard.style.display = "none";
+  if (workspace) workspace.style.display = "block";
+  if (sessionBar) sessionBar.style.display = "inline-flex";
+
+  const userLabel = document.getElementById("session-user-label");
+  if (userLabel) {
+    userLabel.textContent = `${session.user.username} (${session.user.role})`;
+  }
+
+  applyRoleExperience(session.user.role);
+
+  if (isAdmin()) {
+    if (newProductCard) newProductCard.style.display = "block";
+    if (managementSection) managementSection.classList.remove("hidden");
+  } else {
+    if (newProductCard) newProductCard.style.display = "none";
+    if (editCard) editCard.style.display = "none";
+    if (managementSection) managementSection.classList.add("hidden");
+  }
+}
+
+async function handleUnauthorized(res) {
+  if (res.status === 401) {
+    clearSession();
+    applyRoleUI();
+    showFeedback("Tu sesión expiró o se reinició el servidor. Inicia sesión nuevamente.", true);
+    return true;
+  }
+  return false;
 }
 
 function updateKPIs(products) {
@@ -44,10 +166,97 @@ function updateKPIs(products) {
   document.getElementById("kpi-low").textContent = lowCount;
 
   const lowCard = document.getElementById("kpi-low-card");
-  if (lowCount > 0) {
-    lowCard.classList.add("alert");
+  if (lowCard) {
+    if (lowCount > 0) {
+      lowCard.classList.add("alert");
+    } else {
+      lowCard.classList.remove("alert");
+    }
+  }
+}
+
+async function loadCategories() {
+  try {
+    const res = await fetch(`${API_URL}/categories`, { headers: authHeaders() });
+    if (await handleUnauthorized(res)) return;
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || "Error al cargar categorías");
+
+    categoriesCache = json.data;
+    const optionsHtml = categoriesCache
+      .map((c) => `<option value="${c.id}">${escapeHtml(c.name)}</option>`)
+      .join("");
+
+    const prodCatSelect = document.getElementById("prod-cat");
+    const editCatSelect = document.getElementById("edit-cat");
+
+    if (prodCatSelect) prodCatSelect.innerHTML = `<option value="">Selecciona categoría...</option>${optionsHtml}`;
+    if (editCatSelect) editCatSelect.innerHTML = optionsHtml;
+  } catch (err) {
+    showFeedback(err.message, true);
+  }
+}
+
+function populateMovementProductSelect(products) {
+  const select = document.getElementById("mov-product-id");
+  if (!select) return;
+  const previousValue = select.value;
+
+  const options = products
+    .map(
+      (p) =>
+        `<option value="${p.id}">${escapeHtml(p.sku)} — ${escapeHtml(p.product_name)} (Stock: ${p.stock_quantity})</option>`
+    )
+    .join("");
+
+  select.innerHTML = `<option value="">Selecciona un producto...</option>${options}`;
+  if (previousValue && products.some((p) => String(p.id) === String(previousValue))) {
+    select.value = previousValue;
+  }
+  updateStockPreview();
+}
+
+function updateStockPreview() {
+  const previewBox = document.getElementById("stock-preview");
+  const previewText = document.getElementById("stock-preview-text");
+  const submitBtn = document.getElementById("btn-submit-movement");
+  if (!previewBox || !previewText || !submitBtn) return;
+
+  const productId = Number(document.getElementById("mov-product-id").value);
+  const movType = document.getElementById("mov-type").value;
+  const qty = Number(document.getElementById("mov-qty").value);
+
+  const product = allProductsCache.find((p) => p.id === productId);
+  if (!product) {
+    previewBox.style.display = "none";
+    submitBtn.disabled = false;
+    return;
+  }
+
+  const currentStock = Number(product.stock_quantity);
+  previewBox.style.display = "flex";
+
+  if (!qty || qty <= 0 || !Number.isInteger(qty)) {
+    previewText.textContent = `Stock actual: ${currentStock} und. Ingresa una cantidad entera positiva.`;
+    previewText.style.color = "";
+    submitBtn.disabled = false;
+    return;
+  }
+
+  let resulting = currentStock;
+  if (movType === "IN") resulting = currentStock + qty;
+  if (movType === "OUT") resulting = currentStock - qty;
+  if (movType === "ADJUSTMENT") resulting = qty;
+
+  if (movType === "OUT" && qty > currentStock) {
+    previewText.textContent = `Stock insuficiente: disponible ${currentStock} und, intentas retirar ${qty} und.`;
+    previewText.style.color = "#b91c1c";
+    submitBtn.disabled = true;
   } else {
-    lowCard.classList.remove("alert");
+    const alertTag = resulting <= Number(product.reorder_point) ? " (quedará en STOCK BAJO)" : "";
+    previewText.textContent = `Stock actual: ${currentStock} → Stock final estimado: ${resulting} und${alertTag}`;
+    previewText.style.color = resulting <= Number(product.reorder_point) ? "#b45309" : "#15803d";
+    submitBtn.disabled = false;
   }
 }
 
@@ -60,12 +269,23 @@ async function loadProducts() {
   });
 
   try {
-    const res = await fetch(`${API_URL}/products?${params.toString()}`);
+    const res = await fetch(`${API_URL}/products?${params.toString()}`, {
+      headers: authHeaders(),
+    });
+    if (await handleUnauthorized(res)) return;
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || "Error al cargar productos");
 
     setApiStatus(true);
     currentProducts = json.data;
+    if (!query && !onlyLow) {
+      allProductsCache = json.data;
+      populateMovementProductSelect(allProductsCache);
+    } else if (allProductsCache.length === 0) {
+      allProductsCache = json.data;
+      populateMovementProductSelect(allProductsCache);
+    }
+
     document.getElementById("prod-count").textContent = json.count;
     updateKPIs(currentProducts);
 
@@ -77,16 +297,25 @@ async function loadProducts() {
       return;
     }
 
+    const adminMode = isAdmin();
+
     for (const p of currentProducts) {
       const isLow = p.stock_status === "LOW_STOCK";
       const tr = document.createElement("tr");
       if (isLow) tr.classList.add("row-low");
 
+      const adminButtons = adminMode
+        ? `
+            <button type="button" class="btn-sm btn-edit" onclick="startEdit(${p.id})">Editar</button>
+            <button type="button" class="btn-sm btn-danger" onclick="deactivateProduct(${p.id})">Desactivar</button>
+          `
+        : "";
+
       tr.innerHTML = `
         <td>#${p.id}</td>
-        <td><code>${p.sku}</code></td>
-        <td><strong>${p.product_name}</strong></td>
-        <td>${p.category_name ?? `Cat. ${p.category_id}`}</td>
+        <td><code>${escapeHtml(p.sku)}</code></td>
+        <td><strong>${escapeHtml(p.product_name)}</strong></td>
+        <td>${escapeHtml(p.category_name ?? `Cat. ${p.category_id}`)}</td>
         <td>$${Number(p.unit_price).toFixed(2)}</td>
         <td><strong>${p.stock_quantity}</strong></td>
         <td>${p.reorder_point}</td>
@@ -94,8 +323,7 @@ async function loadProducts() {
         <td>
           <div class="actions">
             <button type="button" class="btn-sm btn-move" onclick="quickMovement(${p.id})" title="Registrar entrada o salida">± Stock</button>
-            <button type="button" class="btn-sm btn-edit" onclick="startEdit(${p.id})">Editar</button>
-            <button type="button" class="btn-sm btn-danger" onclick="deactivateProduct(${p.id})">Desactivar</button>
+            ${adminButtons}
           </div>
         </td>
       `;
@@ -115,7 +343,10 @@ function getMovementBadge(type) {
 
 async function loadMovements() {
   try {
-    const res = await fetch(`${API_URL}/movements?limit=30`);
+    const res = await fetch(`${API_URL}/movements?limit=30`, {
+      headers: authHeaders(),
+    });
+    if (await handleUnauthorized(res)) return;
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || "Error al cargar movimientos");
 
@@ -132,12 +363,12 @@ async function loadMovements() {
       const tr = document.createElement("tr");
       tr.innerHTML = `
         <td>#${m.id}</td>
-        <td><code>${m.sku}</code> — ${m.product_name}</td>
+        <td><code>${escapeHtml(m.sku)}</code> — ${escapeHtml(m.product_name)}</td>
         <td>${getMovementBadge(m.movement_type)}</td>
         <td><strong>${m.quantity}</strong></td>
         <td>${m.previous_stock}</td>
         <td><strong>${m.resulting_stock}</strong></td>
-        <td>${m.notes || "-"}</td>
+        <td>${escapeHtml(m.notes || "-")}</td>
       `;
       tbody.appendChild(tr);
     }
@@ -146,14 +377,109 @@ async function loadMovements() {
   }
 }
 
+function renderReplenishmentTable(rows) {
+  const tbody = document.getElementById("mgmt-replenishment-body");
+  if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">No hay productos en alerta de reposición.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+    <tr>
+      <td>${escapeHtml(r.sku)}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${Number(r.stock_quantity)} / ${Number(r.reorder_point)}</td>
+      <td><strong>${Number(r.deficit)}</strong></td>
+      <td>${Number(r.suggested_order_qty)}</td>
+    </tr>
+  `
+    )
+    .join("");
+}
+
+function renderRotationTable(rows) {
+  const tbody = document.getElementById("mgmt-rotation-body");
+  if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Sin movimientos registrados.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+    <tr>
+      <td>${escapeHtml(r.sku)}</td>
+      <td>${escapeHtml(r.product_name)}</td>
+      <td>+${Number(r.total_in)}</td>
+      <td>-${Number(r.total_out)}</td>
+      <td>${Number(r.movements_count)}</td>
+    </tr>
+  `
+    )
+    .join("");
+}
+
+function renderCapitalTable(rows) {
+  const tbody = document.getElementById("mgmt-capital-body");
+  if (!tbody) return;
+  if (!rows.length) {
+    tbody.innerHTML = '<tr><td colspan="5" class="empty-cell">Sin categorías activas.</td></tr>';
+    return;
+  }
+  tbody.innerHTML = rows
+    .map(
+      (r) => `
+    <tr>
+      <td>${escapeHtml(r.category_name)}</td>
+      <td>${Number(r.active_skus)}</td>
+      <td>${Number(r.total_units)}</td>
+      <td>${Number(r.low_stock_skus)}</td>
+      <td><strong>$${Number(r.immobilized_capital || 0).toFixed(2)}</strong></td>
+    </tr>
+  `
+    )
+    .join("");
+}
+
+async function loadManagementReport() {
+  const section = document.getElementById("management-section");
+  if (!section) return;
+
+  if (!isAdmin()) {
+    section.classList.add("hidden");
+    return;
+  }
+
+  section.classList.remove("hidden");
+
+  try {
+    const res = await fetch(`${API_URL}/reports/management`, {
+      headers: authHeaders(),
+    });
+    if (await handleUnauthorized(res)) return;
+    const data = await res.json();
+    if (!res.ok) throw new Error(data.detail || "No se pudo cargar el reporte de gerencia");
+
+    renderReplenishmentTable(data.replenishment_priority || []);
+    renderRotationTable(data.rotation_by_product || []);
+    renderCapitalTable(data.capital_by_category || []);
+  } catch (err) {
+    showFeedback(err.message || "No se pudo cargar el reporte de gerencia", true);
+  }
+}
+
 function quickMovement(id) {
-  const input = document.getElementById("mov-product-id");
-  input.value = id;
+  const select = document.getElementById("mov-product-id");
+  select.value = String(id);
+  updateStockPreview();
   document.getElementById("mov-qty").focus();
-  input.scrollIntoView({ behavior: "smooth", block: "center" });
+  select.scrollIntoView({ behavior: "smooth", block: "center" });
 }
 
 function startEdit(id) {
+  if (!isAdmin()) return;
   const p = currentProducts.find((item) => item.id === id);
   if (!p) return;
 
@@ -175,31 +501,73 @@ function closeEdit() {
   document.getElementById("edit-product-form").reset();
 }
 
+document.getElementById("login-form").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const username = document.getElementById("login-username").value.trim();
+  const password = document.getElementById("login-password").value;
+
+  try {
+    const res = await fetch(`${API_URL}/auth/login`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ username, password }),
+    });
+    const json = await res.json();
+    if (!res.ok) throw new Error(json.detail || "No se pudo iniciar sesión");
+
+    saveSession({ token: json.token, user: json.user });
+    e.target.reset();
+    showFeedback(`Bienvenido, ${json.user.username} (${json.user.role})`);
+    await initWorkspace();
+  } catch (err) {
+    showFeedback(err.message, true);
+  }
+});
+
+document.getElementById("btn-logout").addEventListener("click", () => {
+  clearSession();
+  allProductsCache = [];
+  currentProducts = [];
+  renderReplenishmentTable([]);
+  renderRotationTable([]);
+  renderCapitalTable([]);
+  applyRoleUI();
+  showFeedback("Sesión cerrada correctamente.");
+});
+
 document.getElementById("btn-cancel-edit").addEventListener("click", closeEdit);
 
 document.getElementById("edit-product-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const id = Number(document.getElementById("edit-id").value);
   const body = {
-    sku: document.getElementById("edit-sku").value.trim(),
+    sku: document.getElementById("edit-sku").value.trim().toUpperCase(),
     name: document.getElementById("edit-name").value.trim(),
     category_id: Number(document.getElementById("edit-cat").value),
     unit_price: Number(document.getElementById("edit-price").value),
     reorder_point: Number(document.getElementById("edit-reorder").value),
   };
 
+  if (!body.sku || !body.name || body.category_id <= 0 || body.unit_price <= 0) {
+    showFeedback("Verifica los datos del producto antes de guardar.", true);
+    return;
+  }
+
   try {
     const res = await fetch(`${API_URL}/products/${id}`, {
       method: "PUT",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
     });
+    if (await handleUnauthorized(res)) return;
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || "Error al actualizar producto");
 
     showFeedback(json.message);
     closeEdit();
-    loadProducts();
+    allProductsCache = [];
+    await loadProducts();
+    if (isAdmin()) await loadManagementReport();
   } catch (err) {
     showFeedback(err.message, true);
   }
@@ -207,27 +575,39 @@ document.getElementById("edit-product-form").addEventListener("submit", async (e
 
 document.getElementById("movement-form").addEventListener("submit", async (e) => {
   e.preventDefault();
+  const productId = Number(document.getElementById("mov-product-id").value);
+  const movementType = document.getElementById("mov-type").value;
+  const quantity = Number(document.getElementById("mov-qty").value);
+
+  if (!productId || !Number.isInteger(quantity) || quantity <= 0) {
+    showFeedback("Selecciona un producto válido y una cantidad entera mayor a 0.", true);
+    return;
+  }
+
   const body = {
-    product_id: Number(document.getElementById("mov-product-id").value),
-    movement_type: document.getElementById("mov-type").value,
-    quantity: Number(document.getElementById("mov-qty").value),
+    product_id: productId,
+    movement_type: movementType,
+    quantity,
     notes: document.getElementById("mov-notes").value.trim(),
   };
 
   try {
     const res = await fetch(`${API_URL}/movements`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
     });
+    if (await handleUnauthorized(res)) return;
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || "Error al registrar movimiento");
 
     showFeedback(`${json.message}. Nuevo stock: ${json.data.resulting_stock}`);
     document.getElementById("mov-qty").value = "";
     document.getElementById("mov-notes").value = "";
-    loadProducts();
-    loadMovements();
+    allProductsCache = [];
+    await loadProducts();
+    await loadMovements();
+    if (isAdmin()) await loadManagementReport();
   } catch (err) {
     showFeedback(err.message, true);
   }
@@ -236,7 +616,7 @@ document.getElementById("movement-form").addEventListener("submit", async (e) =>
 document.getElementById("product-form").addEventListener("submit", async (e) => {
   e.preventDefault();
   const body = {
-    sku: document.getElementById("prod-sku").value.trim(),
+    sku: document.getElementById("prod-sku").value.trim().toUpperCase(),
     name: document.getElementById("prod-name").value.trim(),
     category_id: Number(document.getElementById("prod-cat").value),
     unit_price: Number(document.getElementById("prod-price").value),
@@ -244,12 +624,18 @@ document.getElementById("product-form").addEventListener("submit", async (e) => 
     reorder_point: Number(document.getElementById("prod-reorder").value),
   };
 
+  if (!body.sku || !body.name || body.category_id <= 0 || body.unit_price <= 0) {
+    showFeedback("Completa correctamente SKU, nombre, categoría y un precio mayor a 0.", true);
+    return;
+  }
+
   try {
     const res = await fetch(`${API_URL}/products`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: authHeaders({ "Content-Type": "application/json" }),
       body: JSON.stringify(body),
     });
+    if (await handleUnauthorized(res)) return;
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || "Error al crear producto");
 
@@ -257,31 +643,70 @@ document.getElementById("product-form").addEventListener("submit", async (e) => 
     e.target.reset();
     document.getElementById("prod-stock").value = "0";
     document.getElementById("prod-reorder").value = "5";
-    loadProducts();
+    allProductsCache = [];
+    await loadProducts();
+    if (isAdmin()) await loadManagementReport();
   } catch (err) {
     showFeedback(err.message, true);
   }
 });
 
 async function deactivateProduct(id) {
+  if (!isAdmin()) return;
   if (!confirm(`¿Desactivar el producto #${id}?`)) return;
 
   try {
-    const res = await fetch(`${API_URL}/products/${id}`, { method: "DELETE" });
+    const res = await fetch(`${API_URL}/products/${id}`, {
+      method: "DELETE",
+      headers: authHeaders(),
+    });
+    if (await handleUnauthorized(res)) return;
     const json = await res.json();
     if (!res.ok) throw new Error(json.detail || "Error al desactivar producto");
 
     showFeedback(json.message);
-    loadProducts();
+    allProductsCache = [];
+    await loadProducts();
+    if (isAdmin()) await loadManagementReport();
   } catch (err) {
     showFeedback(err.message, true);
   }
 }
+
+document.getElementById("mov-product-id").addEventListener("change", updateStockPreview);
+document.getElementById("mov-type").addEventListener("change", updateStockPreview);
+document.getElementById("mov-qty").addEventListener("input", updateStockPreview);
 
 document.getElementById("search-query").addEventListener("input", loadProducts);
 document.getElementById("only-low-stock").addEventListener("change", loadProducts);
 document.getElementById("btn-refresh").addEventListener("click", loadProducts);
 document.getElementById("btn-refresh-mov").addEventListener("click", loadMovements);
 
-loadProducts();
-loadMovements();
+const refreshMgmtBtn = document.getElementById("btn-refresh-management");
+if (refreshMgmtBtn) {
+  refreshMgmtBtn.addEventListener("click", loadManagementReport);
+}
+
+const togglePwdBtn = document.getElementById("toggle-login-password");
+const pwdInput = document.getElementById("login-password");
+if (togglePwdBtn && pwdInput) {
+  togglePwdBtn.addEventListener("click", () => {
+    pwdInput.type = pwdInput.type === "password" ? "text" : "password";
+  });
+}
+
+async function initWorkspace() {
+  document.body.classList.add("ferre-theme");
+  applyRoleUI();
+  await checkApiHealth();
+  if (getSession()) {
+    await loadCategories();
+    await loadProducts();
+    await loadMovements();
+    if (isAdmin()) {
+      await loadManagementReport();
+    }
+  }
+}
+
+initWorkspace();

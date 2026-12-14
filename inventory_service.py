@@ -1,4 +1,8 @@
 from decimal import Decimal, InvalidOperation
+import hashlib
+import hmac
+import secrets
+from typing import Optional
 import mysql.connector
 from mysql.connector import Error
 
@@ -286,6 +290,187 @@ def list_movements(limit: int = 30):
             (safe_limit,),
         )
         return cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
+
+
+_ACTIVE_SESSIONS: dict[str, dict] = {}
+
+def hash_password(password: str, salt_hex: Optional[str] = None) -> str:
+    salt = salt_hex or secrets.token_hex(8)
+    digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        password.encode("utf-8"),
+        salt.encode("utf-8"),
+        100_000,
+    ).hex()
+    return f"{salt}${digest}"
+
+
+def verify_password(plain_password: str, stored_hash: str) -> bool:
+    if not plain_password or not stored_hash or "$" not in stored_hash:
+        return False
+    salt, expected_digest = stored_hash.split("$", 1)
+    computed_digest = hashlib.pbkdf2_hmac(
+        "sha256",
+        plain_password.encode("utf-8"),
+        salt.encode("utf-8"),
+        100_000,
+    ).hex()
+    return hmac.compare_digest(computed_digest, expected_digest)
+
+
+def authenticate_user(username: str, password: str) -> Optional[dict]:
+    clean_user = (username or "").strip()
+    if not clean_user or not password:
+        return None
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT `id`, `username`, `password_hash`, `role`, `is_active`
+            FROM `users`
+            WHERE `username` = %s
+            LIMIT 1
+            """,
+            (clean_user,),
+        )
+        user = cursor.fetchone()
+        if not user or not user.get("is_active"):
+            return None
+        if not verify_password(password, user.get("password_hash", "")):
+            return None
+
+        token = secrets.token_urlsafe(32)
+        session_user = {
+            "id": user["id"],
+            "username": user["username"],
+            "role": user["role"],
+        }
+        _ACTIVE_SESSIONS[token] = session_user
+        return {"token": token, "user": session_user}
+    finally:
+        cursor.close()
+        conn.close()
+
+
+def get_session_user(token: str) -> Optional[dict]:
+    if not token:
+        return None
+    return _ACTIVE_SESSIONS.get(token)
+
+
+def list_categories():
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT `id`, `name`, `description`
+            FROM `categories`
+            WHERE `is_active` = 1
+            ORDER BY `name` ASC
+            """
+        )
+        return cursor.fetchall()
+    finally:
+        cursor.close()
+        conn.close()
+
+def get_management_report():
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            """
+            SELECT
+                p.`id`,
+                p.`sku`,
+                p.`name`,
+                c.`name` AS `category_name`,
+                p.`unit_price`,
+                p.`stock_quantity`,
+                p.`reorder_point`,
+                GREATEST(p.`reorder_point` - p.`stock_quantity`, 0) AS `deficit`,
+                CASE
+                    WHEN p.`stock_quantity` <= p.`reorder_point` THEN 'LOW_STOCK'
+                    ELSE 'OK'
+                END AS `stock_status`,
+                (p.`stock_quantity` * p.`unit_price`) AS `capital_value`
+            FROM `products` AS p
+            INNER JOIN `categories` AS c ON c.`id` = p.`category_id`
+            WHERE p.`is_active` = 1
+            ORDER BY `deficit` DESC, p.`stock_quantity` ASC, p.`name` ASC
+            """
+        )
+        products = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT
+                p.`id` AS `product_id`,
+                p.`sku`,
+                p.`name` AS `product_name`,
+                c.`name` AS `category_name`,
+                COALESCE(SUM(CASE WHEN m.`movement_type` = 'IN' THEN m.`quantity` ELSE 0 END), 0) AS `total_in`,
+                COALESCE(SUM(CASE WHEN m.`movement_type` = 'OUT' THEN m.`quantity` ELSE 0 END), 0) AS `total_out`,
+                COALESCE(SUM(CASE WHEN m.`movement_type` = 'ADJUSTMENT' THEN m.`quantity` ELSE 0 END), 0) AS `total_adjustment`,
+                COUNT(m.`id`) AS `movements_count`
+            FROM `products` AS p
+            INNER JOIN `categories` AS c ON c.`id` = p.`category_id`
+            LEFT JOIN `inventory_movements` AS m ON m.`product_id` = p.`id`
+            WHERE p.`is_active` = 1
+            GROUP BY p.`id`, p.`sku`, p.`name`, c.`name`
+            ORDER BY `total_out` DESC, `movements_count` DESC, p.`name` ASC
+            """
+        )
+        rotation = cursor.fetchall()
+
+        cursor.execute(
+            """
+            SELECT
+                c.`id` AS `category_id`,
+                c.`name` AS `category_name`,
+                COUNT(p.`id`) AS `active_skus`,
+                COALESCE(SUM(p.`stock_quantity`), 0) AS `total_units`,
+                COALESCE(SUM(p.`stock_quantity` * p.`unit_price`), 0) AS `immobilized_capital`,
+                SUM(CASE WHEN p.`stock_quantity` <= p.`reorder_point` THEN 1 ELSE 0 END) AS `low_stock_skus`
+            FROM `categories` AS c
+            LEFT JOIN `products` AS p
+                ON p.`category_id` = c.`id` AND p.`is_active` = 1
+            WHERE c.`is_active` = 1
+            GROUP BY c.`id`, c.`name`
+            ORDER BY `immobilized_capital` DESC, c.`name` ASC
+            """
+        )
+        categories_summary = cursor.fetchall()
+
+        replenishment_queue = [
+            {
+                **row,
+                "suggested_order_qty": int(row["deficit"]) + int(row["reorder_point"]) if row["deficit"] > 0 else 0,
+            }
+            for row in products
+            if row["stock_status"] == "LOW_STOCK"
+        ]
+
+        total_capital = sum((Decimal(str(row["capital_value"])) for row in products), Decimal("0.00"))
+        total_out_units = sum((int(row["total_out"]) for row in rotation), 0)
+
+        return {
+            "summary": {
+                "active_products": len(products),
+                "low_stock_count": len(replenishment_queue),
+                "total_out_units": total_out_units,
+                "total_immobilized_capital": str(total_capital),
+            },
+            "replenishment_priority": replenishment_queue,
+            "rotation_by_product": rotation,
+            "capital_by_category": categories_summary,
+        }
     finally:
         cursor.close()
         conn.close()
