@@ -1,26 +1,47 @@
 from decimal import Decimal, InvalidOperation
 import hashlib
 import hmac
+import logging
+import os
 import secrets
 from typing import Optional
 import mysql.connector
-from mysql.connector import Error
+from mysql.connector import Error, pooling
 
+logger = logging.getLogger("ferretodo.service")
 
 DB_CONFIG = {
-    "host": "localhost",
-    "user": "root",
-    "password": "",
-    "database": "inventory_system_db",
+    "host": os.getenv("DB_HOST", "localhost"),
+    "port": int(os.getenv("DB_PORT", "3306")),
+    "user": os.getenv("DB_USER", "root"),
+    "password": os.getenv("DB_PASSWORD", ""),
+    "database": os.getenv("DB_NAME", "inventory_system_db"),
 }
+
+_POOL: Optional[pooling.MySQLConnectionPool] = None
 
 
 class ValidationError(Exception):
     """Error de validación en los datos ingresados desde el formulario o llamada."""
 
 
+def _get_pool() -> pooling.MySQLConnectionPool:
+    global _POOL
+    if _POOL is None:
+        _POOL = pooling.MySQLConnectionPool(
+            pool_name="ferretodo_pool",
+            pool_size=10,
+            pool_reset_session=True,
+            **DB_CONFIG,
+        )
+    return _POOL
+
+
 def get_connection():
-    return mysql.connector.connect(**DB_CONFIG)
+    try:
+        return _get_pool().get_connection()
+    except Error:
+        return mysql.connector.connect(**DB_CONFIG)
 
 
 def _to_decimal_money(value, field_name: str, allow_zero: bool = True) -> Decimal:
@@ -93,13 +114,14 @@ def create_product(
         new_id = cursor.lastrowid
 
         if stock_qty > 0:
+            actor_name = actor.get("username") if actor else "sistema"
             cursor.execute(
                 """
                 INSERT INTO `inventory_movements`
                     (`product_id`, `movement_type`, `quantity`, `previous_stock`, `resulting_stock`, `notes`)
-                VALUES (%s, 'IN', %s, 0, %s, 'Initial stock on product creation')
+                VALUES (%s, 'IN', %s, 0, %s, %s)
                 """,
-                (new_id, stock_qty, stock_qty),
+                (new_id, stock_qty, stock_qty, f"Stock inicial al crear producto (por {actor_name})"),
             )
 
         conn.commit()
@@ -453,10 +475,40 @@ def authenticate_user(username: str, password: str) -> Optional[dict]:
 def get_session_user(token: str) -> Optional[dict]:
     if not token:
         return None
-    return _ACTIVE_SESSIONS.get(token)
+    cached = _ACTIVE_SESSIONS.get(token)
+    if not cached:
+        return None
+
+    conn = get_connection()
+    cursor = conn.cursor(dictionary=True)
+    try:
+        cursor.execute(
+            "SELECT `id`, `username`, `full_name`, `role`, `is_active` FROM `users` WHERE `id` = %s LIMIT 1",
+            (cached["id"],),
+        )
+        db_user = cursor.fetchone()
+        if not db_user or not db_user.get("is_active"):
+            _ACTIVE_SESSIONS.pop(token, None)
+            return None
+        refreshed = {
+            "id": db_user["id"],
+            "username": db_user["username"],
+            "full_name": db_user.get("full_name"),
+            "role": db_user["role"],
+        }
+        _ACTIVE_SESSIONS[token] = refreshed
+        return refreshed
+    except Exception:
+        return cached
+    finally:
+        cursor.close()
+        conn.close()
 
 
-# --- Auditoría y Usuarios ---
+def revoke_session_token(token: str) -> None:
+    if token:
+        _ACTIVE_SESSIONS.pop(token, None)
+
 
 def log_activity(
     action: str,
@@ -465,7 +517,7 @@ def log_activity(
     entity_id: Optional[str] = None,
     details: Optional[str] = None,
 ) -> None:
-    """Registra un evento de auditoría en `audit_logs` sin romper el flujo principal."""
+    """Registra un evento de auditoría en `audit_logs` y loguea si falla."""
     conn = None
     cursor = None
     try:
@@ -491,7 +543,8 @@ def log_activity(
             ),
         )
         conn.commit()
-    except Exception:
+    except Exception as exc:
+        logger.warning("Fallo al escribir audit_logs (%s): %s", action, exc)
         if conn:
             conn.rollback()
     finally:
@@ -527,8 +580,13 @@ def list_audit_logs(
         params: list = []
 
         if action and action.strip() and action.strip().upper() != "ALL":
-            query += " AND `action` = %s"
-            params.append(action.strip().upper())
+            act = action.strip().upper()
+            if act in ("PRODUCT", "MOVEMENT", "PURCHASE_ORDER", "USER"):
+                query += " AND `action` LIKE %s"
+                params.append(f"{act}%")
+            else:
+                query += " AND `action` = %s"
+                params.append(act)
 
         if search and search.strip():
             like_val = f"%{search.strip()}%"
@@ -757,8 +815,6 @@ def list_categories():
         conn.close()
 
 
-# --- Proveedores ---
-
 def _clean_opt(val: Optional[str], max_len: int) -> Optional[str]:
     clean = (val or "").strip()
     if not clean:
@@ -925,8 +981,6 @@ def update_supplier(
         cursor.close()
         conn.close()
 
-
-# --- Órdenes de Compra ---
 
 def list_purchase_orders(status: Optional[str] = None, supplier_id: Optional[int] = None, limit: int = 50):
     safe_limit = max(1, min(int(limit), 200))
@@ -1135,12 +1189,21 @@ def update_purchase_order_status(order_id: int, new_status: str, actor: Optional
     conn = get_connection()
     cursor = conn.cursor(dictionary=True)
     try:
-        cursor.execute("SELECT id, order_number, status FROM `purchase_orders` WHERE `id` = %s", (order_id,))
+        cursor.execute("SELECT id, order_number, status FROM `purchase_orders` WHERE `id` = %s FOR UPDATE", (order_id,))
         order = cursor.fetchone()
         if not order:
             raise ValidationError("Orden de compra no encontrada.")
         if order["status"] in ("RECIBIDA", "RECIBIDA_PARCIAL", "CANCELADA"):
             raise ValidationError(f"No se puede cambiar una orden en estado {order['status']}.")
+
+        if status_clean == "CANCELADA":
+            cursor.execute(
+                "SELECT COALESCE(SUM(`quantity_received`), 0) AS rec FROM `purchase_order_items` WHERE `purchase_order_id` = %s",
+                (order_id,),
+            )
+            rec_row = cursor.fetchone()
+            if int((rec_row or {}).get("rec") or 0) > 0:
+                raise ValidationError("No puedes cancelar una orden que ya tiene mercancía recibida.")
 
         cursor.execute("UPDATE `purchase_orders` SET `status` = %s WHERE `id` = %s", (status_clean, order_id))
         conn.commit()

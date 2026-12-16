@@ -1,7 +1,9 @@
+from datetime import date
+import os
 from typing import Optional
 from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 from inventory_service import (
     ValidationError,
@@ -21,6 +23,7 @@ from inventory_service import (
     list_users,
     receive_purchase_order,
     register_stock_movement,
+    revoke_session_token,
     search_products,
     soft_delete_product,
     update_product,
@@ -32,19 +35,23 @@ from inventory_service import (
 app = FastAPI(
     title="Inventory System API",
     description="API REST para gestión de inventario conectada a MySQL.",
-    version="1.3.0",
+    version="1.4.0",
 )
+
+_raw_origins = os.getenv(
+    "CORS_ORIGINS",
+    "http://127.0.0.1:5500,http://localhost:5500",
+)
+_allowed_origins = [o.strip() for o in _raw_origins.split(",") if o.strip()]
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=_allowed_origins or ["*"],
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
 )
 
-
-# --- Esquemas de entrada ---
 
 class LoginRequest(BaseModel):
     username: str = Field(..., min_length=1, max_length=60)
@@ -114,6 +121,14 @@ class PurchaseOrderCreate(BaseModel):
     auto_low_stock: bool = False
     items: Optional[list[PurchaseOrderItemInput]] = None
 
+    @field_validator("expected_date")
+    @classmethod
+    def _validate_date(cls, v: Optional[str]) -> Optional[str]:
+        if v is None or not v.strip():
+            return None
+        date.fromisoformat(v.strip())
+        return v.strip()
+
 
 class PurchaseOrderStatusUpdate(BaseModel):
     status: str = Field(..., description="PENDIENTE, ENVIADA o CANCELADA")
@@ -128,17 +143,22 @@ class PurchaseOrderReceiveRequest(BaseModel):
     items: list[PurchaseOrderReceiptItem] = Field(..., min_length=1)
 
 
-# --- Dependencias de autenticación y roles ---
-
-def get_current_user(authorization: Optional[str] = Header(default=None)):
+def _extract_bearer_token(authorization: Optional[str]) -> Optional[str]:
     if not authorization:
-        raise HTTPException(status_code=401, detail="Debes iniciar sesión para usar este recurso.")
-
+        return None
     token = (
         authorization.replace("Bearer ", "", 1).strip()
         if authorization.startswith("Bearer ")
         else authorization.strip()
     )
+    return token or None
+
+
+def get_current_user(authorization: Optional[str] = Header(default=None)):
+    token = _extract_bearer_token(authorization)
+    if not token:
+        raise HTTPException(status_code=401, detail="Debes iniciar sesión para usar este recurso.")
+
     user = get_session_user(token)
     if not user:
         raise HTTPException(status_code=401, detail="Sesión inválida o expirada.")
@@ -156,18 +176,16 @@ def require_roles(*allowed_roles: str):
     return _checker
 
 
-def _run_service(fn, success_status: int = 200):
+def _run_service(fn):
     try:
         return fn()
     except HTTPException:
         raise
     except ValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc))
-    except Exception as exc:
-        raise HTTPException(status_code=500, detail=str(exc))
+    except Exception:
+        raise HTTPException(status_code=500, detail="Error interno del servidor.")
 
-
-# --- Rutas ---
 
 @app.get("/")
 def root():
@@ -184,6 +202,13 @@ def login(payload: LoginRequest):
         "token": session["token"],
         "user": session["user"],
     }
+
+
+@app.post("/auth/logout")
+def logout(authorization: Optional[str] = Header(default=None)):
+    token = _extract_bearer_token(authorization)
+    revoke_session_token(token or "")
+    return {"message": "Sesión cerrada"}
 
 
 @app.get("/users")
