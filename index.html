@@ -216,6 +216,138 @@
           </form>
         </section>
 
+        <!-- Desplegable Proveedor (ADMIN) -->
+        <section id="supplier-drawer" class="panel-card drawer-panel hidden" aria-label="Proveedor">
+          <div class="panel-head drawer-head">
+            <div class="drawer-title-group"><span class="panel-accent"></span><h2 id="supplier-form-title">Nuevo Proveedor · FERRETODO</h2></div>
+            <button type="button" id="btn-close-supplier-drawer" class="btn-sm btn-outline">Cerrar</button>
+          </div>
+          <form id="supplier-form" class="form-stack">
+            <input id="sup-id" type="hidden" />
+            <div class="form-row-3">
+              <div class="field"><label for="sup-name">Razón Social / Nombre *</label><input id="sup-name" type="text" required /></div>
+              <div class="field"><label for="sup-tax">NIT / RUC</label><input id="sup-tax" type="text" /></div>
+              <div class="field"><label for="sup-line">Línea Ferretera</label><input id="sup-line" type="text" /></div>
+            </div>
+            <div class="form-row-3">
+              <div class="field"><label for="sup-contact">Contacto</label><input id="sup-contact" type="text" /></div>
+              <div class="field"><label for="sup-phone">Teléfono</label><input id="sup-phone" type="text" /></div>
+              <div class="field"><label for="sup-email">Correo</label><input id="sup-email" type="email" /></div>
+            </div>
+            <div class="form-row-3">
+              <div class="field"><label for="sup-terms">Condiciones de Pago</label><input id="sup-terms" type="text" /></div>
+              <div class="field"><label for="sup-address">Dirección</label><input id="sup-address" type="text" /></div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-orange">Guardar Proveedor</button></div>
+          </form>
+        </section>
+
+        <!-- Desplegable Orden de Compra -->
+        <section id="po-drawer" class="panel-card drawer-panel hidden" aria-label="Nueva Orden de Compra">
+          <div class="panel-head drawer-head">
+            <div class="drawer-title-group"><span class="panel-accent"></span><h2>Nueva Orden de Compra · FERRETODO</h2></div>
+            <button type="button" id="btn-close-po-drawer" class="btn-sm btn-outline">Cerrar</button>
+          </div>
+          <form id="po-form" class="form-stack">
+            <div class="form-row-3">
+              <div class="field">
+                <label for="po-supplier">Proveedor *</label>
+                <select id="po-supplier" required><option value="">Selecciona proveedor...</option></select>
+              </div>
+              <div class="field">
+                <label for="po-expected">Fecha Estimada</label>
+                <input id="po-expected" type="date" />
+              </div>
+              <div class="field">
+                <label for="po-notes">Notas</label>
+                <input id="po-notes" type="text" placeholder="Reposición semanal..." />
+              </div>
+            </div>
+            <div class="form-row-3">
+              <div class="field">
+                <label for="po-product">Producto</label>
+                <select id="po-product"><option value="">Selecciona un producto...</option></select>
+              </div>
+              <div class="field">
+                <label for="po-qty">Cantidad</label>
+                <input id="po-qty" type="number" min="1" step="1" placeholder="10" />
+              </div>
+              <div class="field">
+                <label for="po-cost">Costo Unitario ($)</label>
+                <input id="po-cost" type="number" step="0.01" min="0" placeholder="0.00" />
+              </div>
+            </div>
+            <div class="form-actions">
+              <button type="button" id="btn-po-add-item" class="btn btn-outline">+ Agregar Ítem</button>
+              <label class="ferre-remember"><input type="checkbox" id="po-auto-low" /><span>Incluir reposición automática de stock bajo</span></label>
+            </div>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Producto</th><th>Cant.</th><th>Costo Unit.</th><th>Subtotal</th><th>Acción</th></tr>
+                </thead>
+                <tbody id="po-draft-tbody">
+                  <tr><td colspan="5" class="empty-state">Agrega ítems o marca reposición automática de stock bajo.</td></tr>
+                </tbody>
+              </table>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-orange">Crear Orden de Compra</button></div>
+          </form>
+        </section>
+
+        <!-- Panel Recepción Orden de Compra -->
+        <section id="po-receive-panel" class="panel-card drawer-panel hidden" aria-label="Recibir Orden de Compra">
+          <div class="panel-head drawer-head">
+            <div class="drawer-title-group"><span class="panel-accent"></span><h2>Recibir Orden <code id="po-receive-number"></code></h2></div>
+            <button type="button" id="btn-close-po-receive" class="btn-sm btn-outline">Cerrar</button>
+          </div>
+          <form id="po-receive-form" class="form-stack">
+            <input id="po-receive-id" type="hidden" />
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Producto</th><th>Ordenado</th><th>Recibido</th><th>Pendiente</th><th>Recibir Ahora</th></tr>
+                </thead>
+                <tbody id="po-receive-tbody"></tbody>
+              </table>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-orange">Confirmar Recepción</button></div>
+          </form>
+        </section>
+
+        <!-- Desplegable Usuario (ADMIN) -->
+        <section id="user-drawer" class="panel-card drawer-panel hidden" aria-label="Usuario del Sistema">
+          <div class="panel-head drawer-head">
+            <div class="drawer-title-group"><span class="panel-accent"></span><h2 id="user-form-title">Nuevo Usuario · FERRETODO</h2></div>
+            <button type="button" id="btn-close-user-drawer" class="btn-sm btn-outline">Cerrar</button>
+          </div>
+          <form id="user-form" class="form-stack">
+            <input id="usr-id" type="hidden" />
+            <div class="form-row-3">
+              <div class="field"><label for="usr-username">Usuario *</label><input id="usr-username" type="text" required /></div>
+              <div class="field"><label for="usr-fullname">Nombre Completo</label><input id="usr-fullname" type="text" /></div>
+              <div class="field"><label id="usr-password-label" for="usr-password">Contraseña *</label><input id="usr-password" type="password" placeholder="Mínimo 4 caracteres" required /></div>
+            </div>
+            <div class="form-row-3">
+              <div class="field">
+                <label for="usr-role">Rol</label>
+                <select id="usr-role">
+                  <option value="OPERATOR">OPERATOR</option>
+                  <option value="ADMIN">ADMIN</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="usr-active">Estado</label>
+                <select id="usr-active">
+                  <option value="1">ACTIVO</option>
+                  <option value="0">INACTIVO</option>
+                </select>
+              </div>
+            </div>
+            <div class="form-actions"><button type="submit" class="btn btn-navy">Guardar Usuario</button></div>
+          </form>
+        </section>
+
         <!-- Catálogo de Productos -->
         <section id="catalog-section" class="panel-card table-section">
           <div class="section-header-bar">
@@ -223,6 +355,7 @@
               <span class="panel-accent"></span><h2>Stock Actual · Catálogo FERRETODO</h2><span id="prod-count" class="count-pill">0</span>
             </div>
             <div class="toolbar">
+              <label class="ferre-remember"><input type="checkbox" id="only-low-stock" /><span>Solo stock bajo</span></label>
               <input id="search-query" type="search" class="search-box" placeholder="Buscar por nombre o código SKU..." />
               <button id="btn-refresh" type="button" class="btn btn-outline">Actualizar</button>
             </div>
@@ -242,17 +375,19 @@
                 </select>
               </div>
               <div id="filter-panel-price" class="filter-panel hidden">
-                <label for="filter-min-price">Precio mín.</label>
-                <input id="filter-min-price" type="number" step="0.01" min="0" placeholder="0.00" />
-                <label for="filter-max-price">Precio máx.</label>
-                <input id="filter-max-price" type="number" step="0.01" min="0" placeholder="9999.99" />
+                <label for="filter-price-order">Ordenar precio</label>
+                <select id="filter-price-order">
+                  <option value="default">Por defecto</option>
+                  <option value="asc">Menor a mayor</option>
+                  <option value="desc">Mayor a menor</option>
+                </select>
               </div>
               <div id="filter-panel-stock" class="filter-panel hidden">
-                <label for="filter-stock-status">Estado de stock</label>
-                <select id="filter-stock-status">
-                  <option value="">Todos</option>
-                  <option value="low">Stock bajo / crítico</option>
-                  <option value="ok">Stock normal</option>
+                <label for="filter-stock-mode">Filtro de stock</label>
+                <select id="filter-stock-mode">
+                  <option value="all">Todos</option>
+                  <option value="low">Solo stock bajo</option>
+                  <option value="high">Mayor stock primero</option>
                 </select>
               </div>
               <button type="button" id="btn-clear-filters" class="btn-sm btn-outline">Limpiar filtros</button>
@@ -263,6 +398,7 @@
             <table class="data-table" id="products-table">
               <thead>
                 <tr>
+                  <th>ID</th>
                   <th>SKU</th>
                   <th>Producto</th>
                   <th>Categoría</th>
@@ -275,7 +411,7 @@
               </thead>
               <tbody id="products-tbody">
                 <tr>
-                  <td colspan="8" class="empty-state">Cargando productos...</td>
+                  <td colspan="9" class="empty-state">Cargando productos...</td>
                 </tr>
               </tbody>
             </table>
@@ -286,24 +422,28 @@
         <section id="movements-section" class="panel-card table-section hidden" aria-label="Historial de Movimientos">
           <div class="section-header-bar">
             <div class="panel-head no-margin">
-              <span class="panel-accent"></span><h2>Movimientos de Inventario · Kardex</h2>
+              <span class="panel-accent"></span><h2>Movimientos de Inventario · Kardex</h2><span id="mov-count" class="count-pill">0</span>
+            </div>
+            <div class="toolbar">
+              <button id="btn-refresh-mov" type="button" class="btn btn-outline">Actualizar</button>
             </div>
           </div>
           <div class="table-responsive">
             <table class="data-table" id="movements-table">
               <thead>
                 <tr>
-                  <th>Fecha</th>
+                  <th>ID</th>
                   <th>Producto</th>
                   <th>Tipo</th>
                   <th>Cantidad</th>
+                  <th>Stock Prev.</th>
+                  <th>Stock Final</th>
                   <th>Notas</th>
-                  <th>Usuario</th>
                 </tr>
               </thead>
               <tbody id="movements-tbody">
                 <tr>
-                  <td colspan="6" class="empty-state">Sin movimientos registrados.</td>
+                  <td colspan="7" class="empty-state">Sin movimientos registrados.</td>
                 </tr>
               </tbody>
             </table>
@@ -314,24 +454,29 @@
         <section id="suppliers-section" class="panel-card table-section hidden" aria-label="Proveedores">
           <div class="section-header-bar">
             <div class="panel-head no-margin">
-              <span class="panel-accent"></span><h2>Proveedores · FERRETODO</h2>
+              <span class="panel-accent"></span><h2>Proveedores · FERRETODO</h2><span id="sup-count" class="count-pill">0</span>
+            </div>
+            <div class="toolbar">
+              <input id="sup-search" type="search" class="search-box" placeholder="Buscar proveedor..." />
+              <button id="btn-refresh-suppliers" type="button" class="btn btn-outline">Actualizar</button>
             </div>
           </div>
           <div class="table-responsive">
             <table class="data-table" id="suppliers-table">
               <thead>
                 <tr>
-                  <th>ID</th>
                   <th>Proveedor</th>
+                  <th>Línea</th>
                   <th>Contacto</th>
-                  <th>Teléfono</th>
-                  <th>Correo</th>
+                  <th>Pago</th>
+                  <th>Compras</th>
                   <th>Estado</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody id="suppliers-tbody">
                 <tr>
-                  <td colspan="6" class="empty-state">Sin proveedores registrados.</td>
+                  <td colspan="7" class="empty-state">Sin proveedores registrados.</td>
                 </tr>
               </tbody>
             </table>
@@ -342,7 +487,18 @@
         <section id="purchase-orders-section" class="panel-card table-section hidden" aria-label="Órdenes de Compra">
           <div class="section-header-bar">
             <div class="panel-head no-margin">
-              <span class="panel-accent"></span><h2>Órdenes de Compra</h2>
+              <span class="panel-accent"></span><h2>Órdenes de Compra</h2><span id="po-count" class="count-pill">0</span>
+            </div>
+            <div class="toolbar">
+              <select id="po-status-filter">
+                <option value="ALL">Todos los estados</option>
+                <option value="PENDIENTE">PENDIENTE</option>
+                <option value="ENVIADA">ENVIADA</option>
+                <option value="RECIBIDA_PARCIAL">RECIBIDA_PARCIAL</option>
+                <option value="RECIBIDA">RECIBIDA</option>
+                <option value="CANCELADA">CANCELADA</option>
+              </select>
+              <button id="btn-refresh-po" type="button" class="btn btn-outline">Actualizar</button>
             </div>
           </div>
           <div class="table-responsive">
@@ -351,14 +507,16 @@
                 <tr>
                   <th>Orden #</th>
                   <th>Proveedor</th>
-                  <th>Fecha</th>
+                  <th>Fecha Est.</th>
+                  <th>Unidades</th>
                   <th>Total</th>
                   <th>Estado</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody id="purchase-orders-tbody">
                 <tr>
-                  <td colspan="5" class="empty-state">Sin órdenes de compra registradas.</td>
+                  <td colspan="7" class="empty-state">Sin órdenes de compra registradas.</td>
                 </tr>
               </tbody>
             </table>
@@ -371,9 +529,46 @@
             <div class="panel-head no-margin">
               <span class="panel-accent"></span><h2>Gerencia · Análisis y Reposición</h2>
             </div>
+            <div class="toolbar">
+              <button id="btn-refresh-management" type="button" class="btn btn-outline">Actualizar</button>
+            </div>
           </div>
           <div id="management-content" class="form-stack">
-            <p class="empty-state">Indicadores gerenciales y sugerencias de reposición.</p>
+            <h3>Prioridad de Reposición</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>SKU</th><th>Producto</th><th>Stock / Reorden</th><th>Déficit</th><th>Sugerido</th></tr>
+                </thead>
+                <tbody id="mgmt-replenishment-body">
+                  <tr><td colspan="5" class="empty-cell">No hay productos en alerta de reposición.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Rotación por Producto</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>SKU</th><th>Producto</th><th>Entradas</th><th>Salidas</th><th>Movimientos</th></tr>
+                </thead>
+                <tbody id="mgmt-rotation-body">
+                  <tr><td colspan="5" class="empty-cell">Sin movimientos registrados.</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <h3>Capital Inmovilizado por Categoría</h3>
+            <div class="table-responsive">
+              <table class="data-table">
+                <thead>
+                  <tr><th>Categoría</th><th>SKUs Activos</th><th>Unidades</th><th>Stock Bajo</th><th>Capital</th></tr>
+                </thead>
+                <tbody id="mgmt-capital-body">
+                  <tr><td colspan="5" class="empty-cell">Sin categorías activas.</td></tr>
+                </tbody>
+              </table>
+            </div>
           </div>
         </section>
 
@@ -381,7 +576,21 @@
         <section id="users-section" class="panel-card table-section hidden" aria-label="Usuarios">
           <div class="section-header-bar">
             <div class="panel-head no-margin">
-              <span class="panel-accent"></span><h2>Usuarios del Sistema</h2>
+              <span class="panel-accent"></span><h2>Usuarios del Sistema</h2><span id="usr-count" class="count-pill">0</span>
+            </div>
+            <div class="toolbar">
+              <input id="usr-search" type="search" class="search-box" placeholder="Buscar usuario o nombre..." />
+              <select id="usr-role-filter">
+                <option value="ALL">Todos los roles</option>
+                <option value="ADMIN">ADMIN</option>
+                <option value="OPERATOR">OPERATOR</option>
+              </select>
+              <select id="usr-status-filter">
+                <option value="ALL">Todos los estados</option>
+                <option value="1">ACTIVO</option>
+                <option value="0">INACTIVO</option>
+              </select>
+              <button id="btn-refresh-users" type="button" class="btn btn-outline">Actualizar</button>
             </div>
           </div>
           <div class="table-responsive">
@@ -393,11 +602,13 @@
                   <th>Nombre</th>
                   <th>Rol</th>
                   <th>Estado</th>
+                  <th>Último Acceso</th>
+                  <th>Acciones</th>
                 </tr>
               </thead>
               <tbody id="users-tbody">
                 <tr>
-                  <td colspan="5" class="empty-state">Sin usuarios cargados.</td>
+                  <td colspan="7" class="empty-state">Sin usuarios cargados.</td>
                 </tr>
               </tbody>
             </table>
@@ -408,7 +619,19 @@
         <section id="audit-logs-section" class="panel-card table-section hidden" aria-label="Registro de Actividad">
           <div class="section-header-bar">
             <div class="panel-head no-margin">
-              <span class="panel-accent"></span><h2>Actividad y Auditoría</h2>
+              <span class="panel-accent"></span><h2>Actividad y Auditoría</h2><span id="audit-count" class="count-pill">0</span>
+            </div>
+            <div class="toolbar">
+              <input id="audit-search" type="search" class="search-box" placeholder="Buscar detalle o usuario..." />
+              <select id="audit-action-filter">
+                <option value="ALL">Todas las acciones</option>
+                <option value="LOGIN">LOGIN</option>
+                <option value="PRODUCT">PRODUCT</option>
+                <option value="MOVEMENT">MOVEMENT</option>
+                <option value="PURCHASE_ORDER">PURCHASE_ORDER</option>
+                <option value="USER">USER</option>
+              </select>
+              <button id="btn-refresh-audit" type="button" class="btn btn-outline">Actualizar</button>
             </div>
           </div>
           <div class="table-responsive">
@@ -417,13 +640,15 @@
                 <tr>
                   <th>Fecha</th>
                   <th>Usuario</th>
+                  <th>Rol</th>
                   <th>Acción</th>
+                  <th>Entidad</th>
                   <th>Detalle</th>
                 </tr>
               </thead>
               <tbody id="audit-logs-tbody">
                 <tr>
-                  <td colspan="4" class="empty-state">Sin registros de actividad.</td>
+                  <td colspan="6" class="empty-state">Sin registros de actividad.</td>
                 </tr>
               </tbody>
             </table>
